@@ -5,19 +5,19 @@ Children are keyed internally by student id. The device and entity names come fr
 
 from __future__ import annotations
 
-import logging
+from collections.abc import Callable
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import callback
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
 from .coordinator import VklassCoordinator
 from .models import ChildData
 from .summaries import entity_enabled_by_default
-
-_LOGGER = logging.getLogger(__name__)
 
 
 class VklassChildEntity(CoordinatorEntity[VklassCoordinator]):
@@ -35,7 +35,7 @@ class VklassChildEntity(CoordinatorEntity[VklassCoordinator]):
         super().__init__(coordinator)
         self._child_key = child_key
         child = coordinator.data.children[child_key]
-        # Shown while the child is missing from the data, until the entity is removed
+        # Shown while the child is missing from the data, until its device is removed
         self._last_child = child
 
         self._attr_unique_id = f"{entry.entry_id}_{child_key}_{key}"
@@ -62,29 +62,34 @@ class VklassChildEntity(CoordinatorEntity[VklassCoordinator]):
 
 
 @callback
-def async_track_child_removal(
+def async_add_child_entities(
     coordinator: VklassCoordinator,
     entry: ConfigEntry,
-    entities_by_child: dict[str, list[VklassChildEntity]],
+    async_add_entities: AddEntitiesCallback,
+    build: Callable[[str, ChildData], list[VklassChildEntity]],
 ) -> None:
-    """Schedule removal of per-child entities when a child disappears from coordinator data.
+    """Add per-child entities now and for children that appear later.
 
-    Call once per platform after async_add_entities. Pass a dict mapping child key to the
-    list of entities added for that child. Account-level entities are not tracked here.
+    Call once per platform. `build` returns the entities for one child (may be empty).
+    A child that goes missing keeps its entities, shown as unavailable. When the coordinator
+    removes the child's device, Home Assistant removes the entities, and the child can be added again.
     """
+    added: set[str] = set()
+    devices = dr.async_get(coordinator.hass)
 
-    async def _listener() -> None:
-        current = set(coordinator.data.children.keys())
-        for key in list(entities_by_child.keys()):
-            if key not in current:
-                for entity in entities_by_child.pop(key):
-                    _LOGGER.debug(
-                        "Removing an entity for a child that is no longer on the account"
-                    )
-                    await entity.async_remove()
+    @callback
+    def _sync() -> None:
+        for key in [k for k in added if k not in coordinator.data.children]:
+            ident = (DOMAIN, f"{entry.entry_id}_{key}")
+            if devices.async_get_device(identifiers={ident}) is None:
+                added.discard(key)
+        new: list[VklassChildEntity] = []
+        for key, child in coordinator.data.children.items():
+            if key not in added:
+                added.add(key)
+                new.extend(build(key, child))
+        if new:
+            async_add_entities(new)
 
-    entry.async_on_unload(
-        coordinator.async_add_listener(
-            lambda: coordinator.hass.async_create_task(_listener())
-        )
-    )
+    _sync()
+    entry.async_on_unload(coordinator.async_add_listener(_sync))

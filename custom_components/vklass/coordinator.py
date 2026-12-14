@@ -18,6 +18,7 @@ from typing import Any
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import issue_registry as ir
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.event import (
@@ -31,6 +32,7 @@ from .api import VklassAuthError, VklassConnectionError, client_for_data
 from .const import (
     CALENDAR_CATEGORIES,
     CARE_ISSUE_AFTER,
+    DATA_CARE_FAILING_SINCE,
     DATA_COOKIE,
     DATA_SCHOOL_IDS,
     DOMAIN,
@@ -43,6 +45,9 @@ from .const import (
     OPTION_SCHOOL_IDS,
     PRESENCE_INTERVAL,
     RECOMPUTE_INTERVAL,
+    SCHOOL_DATA_WEEKDAY,
+    STALE_DEVICE_REFRESHES,
+    WEEKEND_LIGHT_REFRESH_HOUR,
 )
 from .models import AbsenceReportResult, ChildData, VklassData
 from .summaries import (
@@ -84,10 +89,16 @@ def _recompute(
             child.apply(summarize_absences(by_id, child.id, now))
 
 
+type VklassConfigEntry = ConfigEntry[VklassCoordinator]
+
+
 class VklassCoordinator(DataUpdateCoordinator[VklassData]):
     """Polls Vklass for all children, news, scoreboard and school data."""
 
-    def __init__(self, hass: HomeAssistant, entry: ConfigEntry) -> None:
+    # Always set: the coordinator is created for one entry
+    config_entry: VklassConfigEntry
+
+    def __init__(self, hass: HomeAssistant, entry: VklassConfigEntry) -> None:
         super().__init__(
             hass,
             _LOGGER,
@@ -107,17 +118,25 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         self._discovered: dict[int, list[int]] = {
             int(k): list(v) for k, v in entry.data.get(DATA_SCHOOL_IDS, {}).items()
         }
-        # Grades and courses change rarely: fetched once a day, reused by later refreshes
-        self._school_cache: dict[str, dict[str, Any]] = {}
-        self._school_cache_day: date | None = None
-        self._boundary_unsub = None
+        # Grades and courses change rarely: fetched once a week (from Friday), reused by later refreshes
+        # Child key -> (school id, grades and courses)
+        self._school_cache: dict[str, tuple[int, dict[str, Any]]] = {}
+        self._school_cache_since: date | None = None
+        self._boundary_unsub: CALLBACK_TYPE | None = None
         self._issue_id = f"session_expired_{entry.entry_id}"
         self._expired_logged = False
         self._failing_sources: set[str] = set()
+        # Full refreshes in a row that a child has been missing, by device identifier
+        self._missing_refreshes: dict[str, int] = {}
         self._care_issue_id = f"care_schedule_unreadable_{entry.entry_id}"
-        self._care_failing_since: datetime | None = None
+        failing_since = entry.data.get(DATA_CARE_FAILING_SINCE)
+        self._care_failing_since: datetime | None = (
+            datetime.fromisoformat(failing_since) if failing_since else None
+        )
         self._keepalive_interval = KEEPALIVE_INTERVAL
         self._keepalive_unsub: CALLBACK_TYPE | None = None
+        # The day of the last weekend light refresh (it runs once a day on weekends)
+        self._weekend_refresh_day: date | None = None
 
     @callback
     def async_start(self, entry: ConfigEntry) -> None:
@@ -213,11 +232,45 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             translation_key="session_expired",
         )
 
+    def is_current_device(self, identifiers: set[tuple[str, str]]) -> bool:
+        """True for the account device and for devices of children still on the account."""
+        entry_id = self.config_entry.entry_id
+        current = {entry_id} | {f"{entry_id}_{key}" for key in self.data.children}
+        return any(
+            domain == DOMAIN and ident in current for domain, ident in identifiers
+        )
+
+    @callback
+    def _remove_stale_devices(self, children: Mapping[str, ChildData]) -> None:
+        """Remove the device of a child that has been missing for STALE_DEVICE_REFRESHES full refreshes.
+
+        Waiting more than one refresh keeps a page that briefly lacks a child from deleting its entities.
+        """
+        entry_id = self.config_entry.entry_id
+        wanted = {f"{entry_id}_{key}" for key in children}
+        registry = dr.async_get(self.hass)
+        for device in dr.async_entries_for_config_entry(registry, entry_id):
+            ids = {ident for domain, ident in device.identifiers if domain == DOMAIN}
+            if not ids or ids & wanted or entry_id in ids:
+                # The account device (identifier = entry id) is never removed
+                self._missing_refreshes.pop(next(iter(ids), ""), None)
+                continue
+            ident = next(iter(ids))
+            missed = self._missing_refreshes.get(ident, 0) + 1
+            self._missing_refreshes[ident] = missed
+            if missed >= STALE_DEVICE_REFRESHES:
+                _LOGGER.debug(
+                    "Removing the device of a child that is no longer on the account"
+                )
+                registry.async_update_device(device.id, remove_config_entry_id=entry_id)
+                self._missing_refreshes.pop(ident, None)
+
     @callback
     def _care_failed(self, now: datetime) -> None:
         """Show a Repairs issue once the care schedule has been unreadable for CARE_ISSUE_AFTER."""
         if self._care_failing_since is None:
             self._care_failing_since = now
+            self._save_care_failing_since()
         if now - self._care_failing_since < CARE_ISSUE_AFTER:
             return
         ir.async_create_issue(
@@ -233,10 +286,22 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         )
 
     @callback
+    def _save_care_failing_since(self) -> None:
+        """Keep the start of a care schedule failure in the entry data. Data changes do not reload."""
+        data = dict(self.config_entry.data)
+        if self._care_failing_since is None:
+            data.pop(DATA_CARE_FAILING_SINCE, None)
+        else:
+            data[DATA_CARE_FAILING_SINCE] = self._care_failing_since.isoformat()
+        if data != self.config_entry.data:
+            self.hass.config_entries.async_update_entry(self.config_entry, data=data)
+
+    @callback
     def _care_ok(self) -> None:
         if self._care_failing_since is None:
             return
         self._care_failing_since = None
+        self._save_care_failing_since()
         ir.async_delete_issue(self.hass, DOMAIN, self._care_issue_id)
 
     @callback
@@ -265,6 +330,18 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         if KEEPALIVE_QUIET_START_HOUR > KEEPALIVE_QUIET_END_HOUR:
             return hour >= KEEPALIVE_QUIET_START_HOUR or hour < KEEPALIVE_QUIET_END_HOUR
         return KEEPALIVE_QUIET_START_HOUR <= hour < KEEPALIVE_QUIET_END_HOUR
+
+    def _skip_on_weekend(self, now: datetime) -> bool:
+        """On Saturdays and Sundays, run once a day from WEEKEND_LIGHT_REFRESH_HOUR. Weekdays never skip."""
+        if now.weekday() < 5:
+            return False
+        if (
+            now.hour < WEEKEND_LIGHT_REFRESH_HOUR
+            or self._weekend_refresh_day == now.date()
+        ):
+            return True
+        self._weekend_refresh_day = now.date()
+        return False
 
     @callback
     def async_set_keepalive_interval(self, interval: timedelta) -> None:
@@ -296,6 +373,8 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
     async def async_keepalive(self, _now: datetime | None = None) -> None:
         """Light refresh: unread counters and news. Also keeps the session alive."""
         if self._keepalive_paused() or self.data is None:
+            return
+        if self._skip_on_weekend(datetime.now()):
             return
         try:
             scoreboard = await self.client.get_scoreboard()
@@ -380,6 +459,7 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         try:
             data = await self._async_fetch()
             self._schedule_next_boundary(data.children)
+            self._remove_stale_devices(data.children)
             self._session_ok()
             return data
         except VklassAuthError as err:
@@ -541,15 +621,20 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
     async def _async_school_data(
         self, key: str, student_id: int, school_id: int, today: date
     ) -> dict[str, Any]:
-        """Grades and courses, fetched at the first refresh of the day and reused after that."""
-        if self._school_cache_day != today:
+        """Grades and courses, fetched at the first refresh on a Friday and reused until the next Friday.
+
+        Also fetched after a restart of Home Assistant, since the cache is kept in memory.
+        """
+        # The most recent SCHOOL_DATA_WEEKDAY, today included
+        since = today - timedelta(days=(today.weekday() - SCHOOL_DATA_WEEKDAY) % 7)
+        if self._school_cache_since != since:
             self._school_cache = {}
-            self._school_cache_day = today
+            self._school_cache_since = since
         cached = self._school_cache.get(key)
-        if cached is not None and cached["school_id"] == school_id:
-            return cached["data"]
+        if cached is not None and cached[0] == school_id:
+            return cached[1]
         data = await self._async_fetch_school_data(student_id, school_id)
-        self._school_cache[key] = {"school_id": school_id, "data": data}
+        self._school_cache[key] = (school_id, data)
         return data
 
     @callback

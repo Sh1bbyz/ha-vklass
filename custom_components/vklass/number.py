@@ -18,10 +18,12 @@ from . import VklassConfigEntry
 from .const import DOMAIN, KEEPALIVE_INTERVAL
 from .coordinator import VklassCoordinator
 
+# Setting the value makes no request
+PARALLEL_UPDATES = 0
+
 KEEPALIVE_DESCRIPTION = NumberEntityDescription(
     key="keepalive_interval",
     translation_key="keepalive_interval",
-    icon="mdi:email-sync-outline",
     entity_category=EntityCategory.CONFIG,
     # The unique id keeps its old key so existing entities stay. Off unless the user turns it on.
     entity_registry_enabled_default=False,

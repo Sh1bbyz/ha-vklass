@@ -6,6 +6,7 @@ No Home Assistant imports here, so these functions can be tested without Home As
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date, datetime, time, timedelta
 from typing import Any, Final
 
@@ -277,7 +278,7 @@ def _has_courses(child: ChildData) -> bool:
     return bool(child.courses) or child.courses_active is not None
 
 
-ENTITY_RELEVANCE = {
+ENTITY_RELEVANCE: Final[dict[str, Callable[[ChildData], bool]]] = {
     "care_tomorrow": _has_care,
     "care_time": _has_care,
     "attendance": _has_care,

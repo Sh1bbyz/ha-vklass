@@ -26,7 +26,7 @@ _pkg.VklassConfigEntry = object  # type: ignore[attr-defined]
 # entity.py needs Home Assistant base classes the stub does not model; replace it.
 sys.modules[f"{PKG}.entity"] = types.SimpleNamespace(  # type: ignore[assignment]
     VklassChildEntity=type("VklassChildEntity", (), {}),
-    async_track_child_removal=lambda *a, **k: None,
+    async_add_child_entities=lambda *a, **k: None,
 )
 
 api = importlib.import_module(f"{PKG}.api")
@@ -380,6 +380,7 @@ def _light_coordinator(error: Exception | None = None, cookie: bool = False):
     coordinator.client = _LightClient(error)
     coordinator.config_entry.data = {"cookie": "TEST-COOKIE"} if cookie else {}
     coordinator._keepalive_paused = lambda: False
+    coordinator._skip_on_weekend = lambda now: False
     coordinator.data = models.VklassData(
         children={},
         news=[],
@@ -431,6 +432,16 @@ def test_care_issue_appears_after_two_days_and_goes_away():
     coordinator = _bare_coordinator()
     coordinator._care_issue_id = "care_test"
     coordinator._care_failing_since = None
+    saved: list[dict] = []
+    coordinator.config_entry.data = {}
+
+    def update_entry(entry, data):
+        entry.data = data
+        saved.append(data)
+
+    coordinator.hass = SimpleNamespace(
+        config_entries=SimpleNamespace(async_update_entry=update_entry)
+    )
     issues = sys.modules["homeassistant.helpers.issue_registry"].recorded
     issues.clear()
     start = dt(2026, 12, 1, 7, 0)
@@ -439,9 +450,30 @@ def test_care_issue_appears_after_two_days_and_goes_away():
     assert ("create", "care_test") not in issues
     coordinator._care_failed(start + timedelta(days=2))
     assert ("create", "care_test") in issues
+    # The start of the failure was saved once, so a restart keeps counting from it
+    assert saved[0] == {"care_failing_since": "2026-12-01T07:00:00"}
     coordinator._care_ok()
     assert ("delete", "care_test") in issues
     assert coordinator._care_failing_since is None
+    assert saved[-1] == {}
+    assert len(saved) == 2
+
+
+def test_light_refresh_runs_once_a_day_on_weekends():
+    from datetime import datetime as dt
+
+    coordinator = _bare_coordinator()
+    coordinator._weekend_refresh_day = None
+    friday = dt(2026, 12, 11, 8, 0)
+    saturday_morning = dt(2026, 12, 12, 11, 0)
+    saturday_noon = dt(2026, 12, 12, 12, 0)
+    saturday_later = dt(2026, 12, 12, 13, 0)
+    sunday_noon = dt(2026, 12, 13, 12, 0)
+    assert coordinator._skip_on_weekend(friday) is False
+    assert coordinator._skip_on_weekend(saturday_morning) is True
+    assert coordinator._skip_on_weekend(saturday_noon) is False
+    assert coordinator._skip_on_weekend(saturday_later) is True
+    assert coordinator._skip_on_weekend(sunday_noon) is False
 
 
 if __name__ == "__main__":

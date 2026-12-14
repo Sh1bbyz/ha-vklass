@@ -4,37 +4,37 @@
 # Anything not clearly in place is marked todo.
 rules:
   # Bronze
-  action-setup: todo
+  action-setup: done
   appropriate-polling: done
   brands: done
   common-modules: done
-  config-flow-test-coverage:
-    status: todo
-    comment: Config flow has no tests yet.
+  config-flow-test-coverage: done
   config-flow: done
   dependency-transparency: done
-  docs-actions: todo
+  docs-actions: done
   docs-high-level-description: done
   docs-installation-instructions: done
-  docs-removal-instructions: todo
-  entity-event-setup: todo
+  docs-removal-instructions: done
+  entity-event-setup: done
   entity-unique-id: done
   has-entity-name: done
   runtime-data: done
-  test-before-configure: todo
-  test-before-setup: todo
-  unique-config-entry: todo
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry: done
   # Silver
   action-exceptions: done
   config-entry-unloading: done
   docs-configuration-parameters: todo
-  docs-installation-parameters: todo
+  docs-installation-parameters: done
   entity-unavailable: done
   integration-owner: done
-  log-when-unavailable: todo
-  parallel-updates: todo
+  log-when-unavailable: done
+  parallel-updates: done
   reauthentication-flow: done
-  test-coverage: todo
+  test-coverage:
+    status: todo
+    comment: Coverage is measured in CI (tests_ha). Not yet confirmed to be above 95 percent.
   # Gold
   devices: done
   diagnostics: done
@@ -44,8 +44,8 @@ rules:
   discovery:
     status: exempt
     comment: The service is a cloud site, so there is nothing to discover.
-  docs-data-update: todo
-  docs-examples: todo
+  docs-data-update: done
+  docs-examples: done
   docs-known-limitations: todo
   docs-supported-devices:
     status: exempt
@@ -53,17 +53,21 @@ rules:
   docs-supported-functions: todo
   docs-troubleshooting: todo
   docs-use-cases: todo
-  dynamic-devices: todo
-  entity-category: todo
-  entity-device-class: todo
+  dynamic-devices: done
+  entity-category: done
+  entity-device-class:
+    status: done
+    comment: Binary sensors use problem and presence. The sensors hold text or counts with no matching device class.
   entity-disabled-by-default: done
   entity-translations: done
   exception-translations: done
-  icon-translations: todo
+  icon-translations: done
   reconfiguration-flow: todo
   repair-issues: done
-  stale-devices: todo
+  stale-devices: done
   # Platinum
   async-dependency: done
   inject-websession: done
-  strict-typing: todo
+  strict-typing:
+    status: todo
+    comment: mypy --strict runs in CI against Home Assistant, but is not blocking until it has passed.

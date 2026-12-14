@@ -101,13 +101,13 @@ def test_care_today():
     assert summaries.care_today({"1": models.ChildData()}, today) is None
 
 
-async def test_school_data_is_fetched_once_a_day():
+async def test_school_data_is_fetched_once_a_week():
     coordinator_module = importlib.import_module(f"{PKG}.coordinator")
     coordinator = coordinator_module.VklassCoordinator.__new__(
         coordinator_module.VklassCoordinator
     )
     coordinator._school_cache = {}
-    coordinator._school_cache_day = None
+    coordinator._school_cache_since = None
     calls: list[int] = []
 
     async def fetch(student_id, school_id):
@@ -121,7 +121,14 @@ async def test_school_data_is_fetched_once_a_day():
     assert first == again and calls == [1]
     await coordinator._async_school_data("1", 1, 8, day)
     assert calls == [1, 1]
-    await coordinator._async_school_data("1", 1, 9, day.replace(day=4))
+    # Tuesday 3 Nov -> Thursday 5 Nov: before Friday, no new fetch
+    await coordinator._async_school_data("1", 1, 8, day.replace(day=5))
+    assert calls == [1, 1]
+    # Friday 6 Nov: fetched again
+    await coordinator._async_school_data("1", 1, 8, day.replace(day=6))
+    assert calls == [1, 1, 1]
+    # Monday 9 Nov: still the same Friday-to-Thursday week
+    await coordinator._async_school_data("1", 1, 8, day.replace(day=9))
     assert calls == [1, 1, 1]
 
 

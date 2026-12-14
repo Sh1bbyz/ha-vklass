@@ -14,6 +14,7 @@ test = [
 # Tests in a real Home Assistant. Pulls in Home Assistant itself, so it is a separate group.
 test-ha = [
     "pytest-homeassistant-custom-component",
+    "mypy",
 ]
 
 [tool.ruff]

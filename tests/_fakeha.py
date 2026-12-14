@@ -63,6 +63,10 @@ def install() -> None:
     _module("homeassistant.components.diagnostics", async_redact_data=_redact)
     _module("homeassistant.components.button", ButtonEntity=_Any)
     _module(
+        "homeassistant.const",
+        EntityCategory=types.SimpleNamespace(CONFIG="config", DIAGNOSTIC="diagnostic"),
+    )
+    _module(
         "homeassistant.config_entries",
         ConfigEntry=_Any,
         ConfigEntryState=types.SimpleNamespace(

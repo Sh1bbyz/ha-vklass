@@ -29,7 +29,7 @@ def auto_enable_custom_integrations(enable_custom_integrations: None) -> None:
     """Let Home Assistant load integrations from custom_components."""
 
 
-def _child(student_id: int, name: str) -> dict[str, Any]:
+def make_child(student_id: int, name: str) -> dict[str, Any]:
     return {
         "name": name,
         "id": student_id,
@@ -45,6 +45,11 @@ class FakeVklassClient:
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         self.calls: list[str] = []
+        # Tests may add or remove children between refreshes
+        self.children: dict[str, dict[str, Any]] = {
+            str(STUDENT_A): make_child(STUDENT_A, "Test Child A"),
+            str(STUDENT_B): make_child(STUDENT_B, "Test Child B"),
+        }
 
     async def ensure_login(self) -> None:
         self.calls.append("login")
@@ -54,10 +59,7 @@ class FakeVklassClient:
 
     async def get_children(self) -> dict[str, dict[str, Any]]:
         self.calls.append("children")
-        return {
-            str(STUDENT_A): _child(STUDENT_A, "Test Child A"),
-            str(STUDENT_B): _child(STUDENT_B, "Test Child B"),
-        }
+        return {key: dict(child) for key, child in self.children.items()}
 
     async def discover_school_ids(self, student_id: int) -> list[int]:
         self.calls.append("discover")
@@ -101,6 +103,9 @@ class FakeVklassClient:
     async def get_scoreboard(self, *, retry: bool = True) -> dict[str, Any]:
         self.calls.append("scoreboard")
         return {"messages": 2, "notifications": 0}
+
+    async def set_care_day(self, *args: Any) -> None:
+        self.calls.append("set_care_day")
 
     async def get_news(self) -> list[dict[str, Any]]:
         self.calls.append("news")

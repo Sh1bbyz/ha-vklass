@@ -1,4 +1,4 @@
-"""The sign-in redirect is followed, and a second sign-in right after success is not started."""
+"""The sign-in redirect is followed only when needed, and no second sign-in right after success."""
 
 from __future__ import annotations
 
@@ -41,11 +41,44 @@ class Redirecting(FakeSession):
         return FakeResp(status=302, text="", headers={})
 
 
-async def test_sign_in_redirect_is_followed():
+class RefusedOnce(FakeSession):
+    """Refuses the first page request, as if the sign-in redirect were needed."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.urls: list[str] = []
+        self.refused = False
+
+    def respond(self, method, url, **kw):
+        self.urls.append(url)
+        if url.endswith("/Account/Scoreboard") and not self.refused:
+            self.refused = True
+            return FakeResp(status=302, text="", headers={"Location": "/login"})
+        if url.endswith("/Account/Scoreboard"):
+            return FakeResp(status=200, text='{"messages": 0, "notifications": 0}')
+        return FakeResp(status=200, text="")
+
+
+async def test_sign_in_redirect_is_not_followed_when_not_needed():
     session = SignInSession()
     client = api.VklassClient(session, "test-user", "test-pass")
     await client.login()
-    assert any(u.endswith("/Home/Welcome") for u in session.gets)
+    assert not any(u.endswith("/Home/Welcome") for u in session.gets)
+    assert client._pending_redirect is not None
+
+
+async def test_sign_in_redirect_is_followed_when_the_next_request_is_refused():
+    client = api.VklassClient(SignInSession(), "test-user", "test-pass")
+    await client.login()
+    session = RefusedOnce()
+    client._session = session
+    assert await client.get_scoreboard() == {"messages": 0, "notifications": 0}
+    assert [u.rsplit("/", 2)[-2:] for u in session.urls] == [
+        ["Account", "Scoreboard"],
+        ["Home", "Welcome"],
+        ["Account", "Scoreboard"],
+    ]
+    assert client._pending_redirect is None
 
 
 async def test_no_second_sign_in_right_after_success():

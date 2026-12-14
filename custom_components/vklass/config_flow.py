@@ -205,7 +205,7 @@ def settings_from_input(
     }
 
 
-class VklassConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg]
+class VklassConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg, unused-ignore]
     VERSION = 1
 
     def __init__(self) -> None:

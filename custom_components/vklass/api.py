@@ -141,6 +141,8 @@ class VklassClient:
         self._lock = asyncio.Lock()
         self._authenticated = False
         self._last_login = 0.0
+        # Sign-in redirect not followed yet. Followed only if the next request is refused.
+        self._pending_redirect: str | None = None
         if cookie is not None:
             morsel: SimpleCookie = SimpleCookie()
             morsel[COOKIE_NAME] = cookie
@@ -177,6 +179,7 @@ class VklassClient:
             return
         _LOGGER.debug("Login: starting sign-in with username and password")
         self._session.cookie_jar.clear()
+        self._pending_redirect = None
         try:
             page = await self._fetch_raw("GET", LOGIN_PAGE)
         except aiohttp.ClientError as err:
@@ -216,20 +219,11 @@ class VklassClient:
         if response.status_code == 302:
             _LOGGER.debug("Login succeeded with username and password (HTTP 302)")
             location = response.headers.get("Location", "")
-            if location:
-                # The browser follows this redirect, and that is what sets the site session
-                target = urljoin(LOGIN_SIGNIN, location)
-                try:
-                    followed = await self._fetch_raw(
-                        "GET", target, allow_redirects=True
-                    )
-                except aiohttp.ClientError as err:
-                    raise VklassConnectionError(str(err)) from err
-                _LOGGER.debug(
-                    "Login: followed the sign-in redirect to %s (HTTP %s)",
-                    _path(target),
-                    followed.status_code,
-                )
+            # The browser follows this redirect. It may not be needed (it ends in HTTP 403),
+            # so it is only followed if the next request is refused. Saves a request per sign-in.
+            self._pending_redirect = (
+                urljoin(LOGIN_SIGNIN, location) if location else None
+            )
             self._authenticated = True
             self._last_login = time.monotonic()
             return
@@ -249,6 +243,21 @@ class VklassClient:
         async with self._lock:
             return await self._request_unlocked(method, url, retry=retry, **kwargs)
 
+    async def _follow_pending_redirect(self) -> None:
+        target = self._pending_redirect
+        self._pending_redirect = None
+        if target is None:
+            return
+        try:
+            followed = await self._fetch_raw("GET", target, allow_redirects=True)
+        except aiohttp.ClientError as err:
+            raise VklassConnectionError(str(err)) from err
+        _LOGGER.debug(
+            "Login: the sign-in redirect to %s was needed (HTTP %s)",
+            _path(target),
+            followed.status_code,
+        )
+
     async def _request_unlocked(
         self, method: str, url: str, *, retry: bool = True, **kwargs: Any
     ) -> _Response:
@@ -258,6 +267,14 @@ class VklassClient:
             )
         except aiohttp.ClientError as err:
             raise VklassConnectionError(str(err)) from err
+
+        if response.status_code in (302, 401, 403) and self._pending_redirect:
+            # Refused right after a sign-in without the redirect: follow it and try once more
+            await self._follow_pending_redirect()
+            return await self._request_unlocked(method, url, retry=retry, **kwargs)
+        if response.status_code == 200 and self._pending_redirect:
+            _LOGGER.debug("Login: the sign-in redirect was not needed")
+            self._pending_redirect = None
 
         if response.status_code != 200:
             # Session most likely expired (redirect to login). Log in once and retry.
@@ -288,9 +305,11 @@ class VklassClient:
                 raise VklassAuthError("The Vklass session cookie has expired")
             if response.status_code in (302, 401, 403):
                 raise VklassSessionExpiredError(
-                    f"{url} returned HTTP {response.status_code}"
+                    f"{_path(url)} returned HTTP {response.status_code}"
                 )
-            raise VklassConnectionError(f"{url} returned HTTP {response.status_code}")
+            raise VklassConnectionError(
+                f"{_path(url)} returned HTTP {response.status_code}"
+            )
         _LOGGER.debug(
             "%s %s (HTTP %s, %d characters)",
             method,

@@ -11,6 +11,8 @@ Per child: care times and a weekly care list, attendance, next lesson, lunch, gr
 upcoming absences, idrott days and a calendar. For the account: news, unread messages and notifications.
 Absences can be reported for today with a button, which is disabled by default.
 
+<img src="Screenshot.png" alt="A child's device in Home Assistant with Vklass sensors" width="300">
+
 ## Installation
 
 ### HACS (custom repository)
@@ -38,7 +40,8 @@ The settings below are shown during setup, and can be changed later under **Conf
 Either way, the secret is stored in plain text in Home Assistant's configuration storage.
 
 1. Go to **Settings → Devices & services → Add integration** and search for **Vklass**.
-2. Enter the username and password for your Vklass parent account. The login is checked before saving.
+2. Choose how to log in, then paste the cookie or enter the username and password for your Vklass
+   parent account. The login is checked before saving.
 
 In the same dialog you can choose which calendar categories appear in the **Schedule** calendar. You can also hide all-day events that span several days, such as whole terms or plans.
 
@@ -49,10 +52,10 @@ The organisations in the drop-down list on the Vklass login page are listed in [
 
 ## Refresh schedule
 
-- **Full refresh:** at 07:00 and 17:00, and when Home Assistant starts. Grades and courses are fetched only at the first refresh of the day.
-- **Attendance and care times:** every 15 minutes on weekdays from 07:00 to 09:30 and from 15:00 to 17:00, so you
+- **Full refresh:** at 07:00 and 17:00, and when Home Assistant starts. Grades and courses are fetched only on Fridays at 07:00 (and after a restart).
+- **Attendance and care times:** every 15 minutes on weekdays from 07:00 to 08:30 and from 15:30 to 17:00, so you
   can see whether a child has arrived or been picked up. Skipped on days when no child has care.
-- **Messages and news:** every hour, also overnight with a cookie login (paused 22–06 with a password login). It also keeps the session alive. The disabled entity "Messages and news interval" changes the interval (15–240 minutes).
+- **Messages and news:** every hour on weekdays, also overnight with a cookie login (paused 22–06 with a password login). Once a day on weekends, at 12:00. The full refreshes also fetch them. It also keeps the session alive. The disabled entity "Messages and news interval" changes the interval (15–240 minutes).
 - **Next lesson** is recalculated 10 minutes after each lesson starts, and just after it ends.
 - **Other clock-dependent values** such as today, the lunch switch at 15:00 and the week shown from Saturday are
   recalculated once an hour from stored data. Vklass is not called for this.
@@ -60,8 +63,8 @@ The organisations in the drop-down list on the Vklass login page are listed in [
 
 ## Keeping the session alive
 
-The integration requests the Vklass scoreboard every 10 minutes. This keeps the session active, so a
-session cookie is not lost from inactivity. If Vklass rotates the cookie, the new value is saved
+The hourly check of messages and news also keeps the session active, so a session cookie is not
+lost from inactivity. A session has been seen to last over 8 hours without any request. If Vklass rotates the cookie, the new value is saved
 automatically. If the session expires anyway, Home Assistant asks you to log in again.
 
 ## Entities disabled by default
@@ -82,6 +85,32 @@ time until 23:59 the same day.
 - Check the result in Vklass the first time you use it. Reports go straight to the school.
 - A report made from a time after the school's cut-off is rejected by Vklass, and the button shows an error.
 
+## Changing care times (action)
+
+The action `vklass.set_care_day` saves the care times for one child and one day, the same as editing
+the care schedule in Vklass. Only administrators can run it from the UI. Automations and scripts can run it too.
+
+| Field | Required | Description |
+|---|---|---|
+| `student_id` | yes | The child's Vklass id. It is the number at the end of the address of the child's page in Vklass. |
+| `school_id` | yes | The id of the child's school or preschool. |
+| `date` | yes | The day to change. |
+| `start`, `end` | yes | Care times, e.g. `08:00` and `16:00`. |
+| `on_leave` | no | `true` marks the child as on leave that day. |
+| `message` | no | A message to the staff. It is sent to the school. |
+
+```yaml
+action: vklass.set_care_day
+data:
+  student_id: 111111
+  school_id: 9001
+  date: "2026-12-14"
+  start: "08:00"
+  end: "15:30"
+```
+
+The change goes straight to the school. Check it in Vklass the first time you use it.
+
 ## Suggested notifications
 
 Three example automations are in `examples/`, ready to copy into Home Assistant:
@@ -92,6 +121,15 @@ Three example automations are in `examples/`, ready to copy into Home Assistant:
 
 Change the notify service in each file to your own. They are examples, not part of the integration.
 See also `examples/automation_news_to_calendar.yaml` for AI proposals of calendar events.
+
+## Removing the integration
+
+1. Go to **Settings → Devices & services**, open **Vklass** and choose **Delete** in the menu.
+2. If you installed it with HACS, remove it in HACS too. Otherwise delete `custom_components/vklass`.
+3. Restart Home Assistant.
+
+The stored login is deleted with the integration. If you used a session cookie, you can also log out
+of Vklass in the browser to end that session.
 
 ## Privacy and security
 

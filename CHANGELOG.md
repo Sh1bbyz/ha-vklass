@@ -1,5 +1,24 @@
 ## 0.4.5
 
+- Attendance and care times are checked 07:00–08:30 and 15:30–17:00 on weekdays (was 07:00–09:30 and 15:00–17:00).
+- Messages and news are checked once a day on weekends, at 12:00. The full refreshes at 07 and 17 also fetch them.
+- Platforms set `PARALLEL_UPDATES`: 0 for entities that only read data, 1 for buttons, so only one press at a time talks to Vklass.
+- The `set_care_day` action is registered in `async_setup`, so it exists even before an entry is loaded. Setup is UI only (`CONFIG_SCHEMA`).
+- Icons are in `icons.json` instead of the code. Holiday confirmation shows a different icon when nothing is needed.
+- The update button is a configuration entity.
+- A child who appears on the account gets its entities without reloading. The device of a child who has been missing for two full refreshes is removed, and such a device can also be deleted in the UI.
+- The start of a care schedule failure is kept over restarts, so the Repairs issue still appears after 2 days.
+- README: documents the `vklass.set_care_day` action and how to remove the integration, and the setup steps mention the cookie.
+- CI: all workflows use `actions/checkout@v6`. Tests in a real Home Assistant cover the cookie, reauth and options flows, new and removed children, and measure coverage. A non-blocking job runs `mypy --strict` against Home Assistant.
+- New workflow "Cleanup". When a release is deleted on GitHub, it deletes the tag and the workflow runs for that release. Started by hand, it deletes a chosen release and its tag, then the runs for it, failed/cancelled runs or all but the latest run per workflow.
+- `quality_scale.yaml` updated: test-before-configure, test-before-setup, unique-config-entry, entity-event-setup, log-when-unavailable, docs-installation-parameters, docs-data-update and docs-examples are done. Remaining todos have a comment saying what is missing.
+- `render_readme` removed from `hacs.json`. HACS 2 always shows the README.
+- README: the section on keeping the session alive described the old 10-minute keepalive.
+- Tests in a real Home Assistant confirm that `vklass.set_care_day` refuses non-admin users (CWE-862). Automations and scripts without a user may still call it.
+- Error messages for failed requests show the path with ids masked (`/StudyOverview/Grades/<id>`), not the full URL with the student id (CWE-532).
+- The debug log shows the integration version at start: "Vklass 0.4.5 starting".
+- The sign-in redirect (to auth.vklass.se/process, which answers HTTP 403) is only followed if the next request is refused. Saves one request per sign-in if it is not needed. The debug log says which: "the sign-in redirect was not needed" or "was needed".
+- Diagnostics no longer include the saved school ids, which are keyed by student id. Only their number is shown.
 - The 10-minute keepalive is replaced by an hourly light refresh of unread messages, notifications and news. Sensors for these now update every hour instead of only at the full refresh. It also keeps the session alive (a session has been seen to last over 8 hours idle). About 32 requests a day instead of about 96 (password login), 48 instead of 144 (cookie).
 - New number entity "Messages and news interval" (disabled by default) on the Vklass device: 15–240 minutes, kept over restarts. Disabling it goes back to 60 minutes.
 - Removed `info.md`. HACS shows README.md (`render_readme`).
@@ -7,7 +26,7 @@
 - A Repairs issue appears when the care schedule has been unreadable for 2 days, and disappears when it can be read again.
 - The debug log no longer writes student ids when grades or courses are missing, or when a child's entities are removed.
 - Tests in a real Home Assistant (`tests_ha/`, pytest-homeassistant-custom-component): config flow, setup, entities, unload, diagnostics, saved school ids and daily grades. They run in CI as a separate job.
-- Fewer requests: grades and courses are fetched at the first refresh of the day and reused after that.
+- Fewer requests: grades and courses are fetched at the first refresh on Fridays (and after a restart) and reused until the next Friday.
 - Fewer requests: discovered school ids are kept in the config entry, so they are not looked up at every start.
 - Fewer requests: the attendance and care refresh is skipped on days when no child has care (on leave, closed or not scheduled). It still runs when the care schedule is unknown.
 - Fixed: the care schedule could not be read when the page's embedded data used JavaScript escapes that JSON does not allow (for example `\x27` or `\&`). The same decoding is used for grades. If decoding still fails, the debug log names the escape at fault (never the content).

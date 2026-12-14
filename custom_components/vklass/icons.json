@@ -1,0 +1,80 @@
+{
+  "entity": {
+    "sensor": {
+      "care_time": {
+        "default": "mdi:clock-outline"
+      },
+      "attendance": {
+        "default": "mdi:account-check"
+      },
+      "next_lesson": {
+        "default": "mdi:calendar-clock"
+      },
+      "care_tomorrow": {
+        "default": "mdi:calendar-arrow-right"
+      },
+      "absences_upcoming": {
+        "default": "mdi:calendar-remove"
+      },
+      "menu": {
+        "default": "mdi:silverware-fork-knife"
+      },
+      "merit_value": {
+        "default": "mdi:school"
+      },
+      "current_grades": {
+        "default": "mdi:format-list-numbered"
+      },
+      "courses_active": {
+        "default": "mdi:book-open-variant"
+      },
+      "course_attendance": {
+        "default": "mdi:account-clock"
+      },
+      "news": {
+        "default": "mdi:newspaper-variant-outline"
+      },
+      "messages": {
+        "default": "mdi:message-badge-outline"
+      },
+      "notifications": {
+        "default": "mdi:bell-outline"
+      }
+    },
+    "binary_sensor": {
+      "idrott_today": {
+        "default": "mdi:run"
+      },
+      "idrott_tomorrow": {
+        "default": "mdi:run"
+      },
+      "holiday_confirmation": {
+        "default": "mdi:calendar-alert",
+        "state": {
+          "off": "mdi:calendar-check"
+        }
+      },
+      "absent_now": {
+        "default": "mdi:account-off"
+      }
+    },
+    "number": {
+      "keepalive_interval": {
+        "default": "mdi:email-sync-outline"
+      }
+    },
+    "calendar": {
+      "schedule": {
+        "default": "mdi:calendar-account"
+      }
+    },
+    "button": {
+      "report_absence": {
+        "default": "mdi:account-off-outline"
+      },
+      "update": {
+        "default": "mdi:refresh"
+      }
+    }
+  }
+}

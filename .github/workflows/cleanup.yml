@@ -1,0 +1,98 @@
+name: Cleanup
+
+# Runs by itself when a release is deleted on GitHub: deletes its tag and the workflow runs for it.
+# Can also be started by hand: delete a release (and its tag), then delete workflow runs.
+on:
+  release:
+    types: [deleted]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to delete, e.g. v0.4.5. Leave empty to skip."
+        required: false
+        default: ""
+      delete_tag:
+        description: "Also delete the git tag"
+        type: boolean
+        default: true
+      runs:
+        description: "Workflow runs to delete"
+        type: choice
+        options:
+          - none
+          - for this release
+          - failed and cancelled
+          - all except the latest per workflow
+        default: failed and cancelled
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  delete-release:
+    name: Delete release
+    if: github.event_name == 'release' || inputs.tag != ''
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      # A deleted release always takes its tag with it
+      DELETE_TAG: ${{ github.event_name == 'release' || inputs.delete_tag }}
+    steps:
+      - name: Delete release and tag
+        run: |
+          if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Tag must look like v1.2.3, got '$TAG'"
+            exit 1
+          fi
+          args=(--yes)
+          if [ "$DELETE_TAG" = "true" ]; then args+=(--cleanup-tag); fi
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release delete "$TAG" "${args[@]}"
+            echo "Deleted release $TAG"
+          else
+            echo "No release $TAG"
+            if [ "$DELETE_TAG" = "true" ]; then
+              gh api -X DELETE "repos/$GH_REPO/git/refs/tags/$TAG" && echo "Deleted tag $TAG" || echo "No tag $TAG"
+            fi
+          fi
+
+  delete-runs:
+    name: Delete workflow runs
+    needs: delete-release
+    # Runs after the release job, also when that job was skipped
+    if: always() && (github.event_name == 'release' || inputs.runs != 'none') && needs.delete-release.result != 'failure'
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      MODE: ${{ github.event_name == 'release' && 'for this release' || inputs.runs }}
+      TAG: ${{ github.event.release.tag_name || inputs.tag }}
+      CURRENT_RUN: ${{ github.run_id }}
+    steps:
+      - name: Delete runs
+        run: |
+          if [ "$MODE" = "for this release" ]; then
+            if [[ ! "$TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+              echo "::error::Tag must look like v1.2.3, got '$TAG'"
+              exit 1
+            fi
+            # Runs started by the tag or the published release (release builds)
+            ids=$(gh run list --limit 500 --json databaseId,headBranch \
+              --jq ".[] | select(.headBranch == \"$TAG\") | .databaseId")
+          elif [ "$MODE" = "failed and cancelled" ]; then
+            ids=$(gh run list --limit 500 --json databaseId,conclusion \
+              --jq '.[] | select(.conclusion == "failure" or .conclusion == "cancelled") | .databaseId')
+          else
+            # Keep the newest run of each workflow
+            ids=$(gh run list --limit 500 --json databaseId,workflowName,createdAt \
+              --jq 'group_by(.workflowName)[] | sort_by(.createdAt) | reverse | .[1:][] | .databaseId')
+          fi
+          count=0
+          for id in $ids; do
+            [ "$id" = "$CURRENT_RUN" ] && continue
+            gh run delete "$id" >/dev/null && count=$((count + 1))
+          done
+          echo "Deleted $count workflow runs"

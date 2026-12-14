@@ -121,3 +121,16 @@ if __name__ == "__main__":
         test()
         print(f"ok  {test.__name__}")
     print(f"{len(tests)} tests passed")
+
+
+def test_every_entity_has_an_icon():
+    """Icons live in icons.json, keyed like the entity translations."""
+    icons = json.loads((INTEGRATION / "icons.json").read_text(encoding="utf-8"))[
+        "entity"
+    ]
+    strings = json.loads((INTEGRATION / "strings.json").read_text(encoding="utf-8"))[
+        "entity"
+    ]
+    for platform, keys in strings.items():
+        for key in keys:
+            assert "default" in icons[platform][key], f"{platform}.{key}"

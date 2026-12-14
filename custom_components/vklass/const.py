@@ -20,14 +20,20 @@ ABSENCE_URL: Final = f"{BASE_URL}/Absence/Notify/"
 FULL_REFRESH_HOURS: Final = (7, 17)
 # A Repairs issue is shown when the care schedule has been unreadable this long
 CARE_ISSUE_AFTER: Final = timedelta(days=2)
+# Grades and courses are fetched at the first full refresh on this weekday (4 = Friday)
+SCHOOL_DATA_WEEKDAY: Final = 4
+# A child missing from this many full refreshes in a row has its device removed
+STALE_DEVICE_REFRESHES: Final = 2
 # Discovered school ids, kept in the config entry data so they are not looked up at every start
 DATA_SCHOOL_IDS: Final = "discovered_school_ids"
+# When the care schedule started failing, kept over restarts so the Repairs issue can still appear
+DATA_CARE_FAILING_SINCE: Final = "care_failing_since"
 # Presence (attendance and care times) during school start, on weekdays only
 PRESENCE_INTERVAL: Final = timedelta(minutes=15)
 PRESENCE_START: Final = time(7, 0)
-PRESENCE_END: Final = time(9, 30)
+PRESENCE_END: Final = time(8, 30)
 # Check-in in the afternoon, the same refresh
-PRESENCE_AFTERNOON_START: Final = time(15, 0)
+PRESENCE_AFTERNOON_START: Final = time(15, 30)
 PRESENCE_AFTERNOON_END: Final = time(17, 0)
 # Recompute time-dependent values from stored data. No network calls.
 RECOMPUTE_INTERVAL: Final = timedelta(hours=1)
@@ -90,6 +96,9 @@ KEEPALIVE_INTERVAL: Final = timedelta(hours=1)
 # Password logins skip the light refresh between these hours (local time). Cookie logins never skip.
 KEEPALIVE_QUIET_START_HOUR: Final = 22
 KEEPALIVE_QUIET_END_HOUR: Final = 6
+# On Saturdays and Sundays the light refresh runs once, at the first tick from this hour.
+# The full refreshes at 07 and 17 also fetch messages and news.
+WEEKEND_LIGHT_REFRESH_HOUR: Final = 12
 
 # Hide all-day events that span several days (for example a term or a plan) from the calendar.
 OPTION_HIDE_MULTIDAY_ALLDAY: Final = "hide_multiday_all_day"

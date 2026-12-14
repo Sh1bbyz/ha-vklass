@@ -65,5 +65,64 @@ async def test_each_fetch_logs_the_page_without_ids_or_query():
     assert "?" not in fetched[0]
 
 
+SECRET_NAME = "Secretchild Testsson"
+
+
+def _care_page(model_text: str) -> str:
+    return (
+        "e.enhanceServerHtml('careschedule-overview', 'common/views/x', '"
+        + model_text
+        + "', 'careScheduleOverviewClientModel', '', null)"
+    )
+
+
+def _captured(fn) -> list[str]:
+    capture = Capture()
+    LOGGER.addHandler(capture)
+    LOGGER.setLevel(logging.DEBUG)
+    try:
+        fn()
+    finally:
+        LOGGER.removeHandler(capture)
+    return capture.messages
+
+
+def test_care_schedule_content_is_never_logged():
+    good = (
+        '{"childInSchoolItems": [{"student": {"id": 987654, "name": "'
+        + SECRET_NAME
+        + '"}, "schoolId": 9001, "holidayData": {}}], "schoolHolidayData": {},'
+        ' "schoolClosedData": {}, "scheduleData": []}'
+    )
+    messages = _captured(lambda: api.parse_care_schedule(_care_page(good)))
+    bad = good.replace('"schoolId"', '\\q"schoolId"')
+
+    def parse_bad():
+        try:
+            api.parse_care_schedule(_care_page(bad))
+        except api.VklassConnectionError:
+            pass
+
+    messages += _captured(parse_bad)
+    text = "\n".join(messages)
+    assert messages
+    assert SECRET_NAME not in text
+    assert "987654" not in text
+
+
+async def test_error_messages_hide_student_ids():
+    class Refused(FakeSession):
+        def respond(self, method, url, **kw):
+            return FakeResp(status=500, text="")
+
+    client = api.VklassClient(Refused(), cookie="TEST-COOKIE")
+    try:
+        await client.get_grades(987654, 9001)
+    except api.VklassConnectionError as err:
+        assert "987654" not in str(err)
+        return
+    raise AssertionError("expected VklassConnectionError")
+
+
 if __name__ == "__main__":
     run_tests(globals())

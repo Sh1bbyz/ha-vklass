@@ -21,8 +21,11 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from . import VklassConfigEntry
 from .const import DOMAIN
 from .coordinator import VklassCoordinator
-from .entity import VklassChildEntity, async_track_child_removal
+from .entity import VklassChildEntity, async_add_child_entities
 from .models import ChildData, VklassData
+
+# Entities only read coordinator data
+PARALLEL_UPDATES = 0
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -35,27 +38,23 @@ CHILD_SENSORS: tuple[VklassChildSensorDescription, ...] = (
     VklassChildSensorDescription(
         key="care_time",
         translation_key="care_time",
-        icon="mdi:clock-outline",
         value_fn=lambda c: c.caretime,
         attrs_fn=lambda c: {"week": c.care_week or []},
     ),
     VklassChildSensorDescription(
         key="attendance",
         translation_key="attendance",
-        icon="mdi:account-check",
         value_fn=lambda c: c.check,
     ),
     VklassChildSensorDescription(
         key="next_lesson",
         translation_key="next_lesson",
-        icon="mdi:calendar-clock",
         value_fn=lambda c: (c.next_event or {}).get("title"),
         attrs_fn=lambda c: dict(c.next_event or {}),
     ),
     VklassChildSensorDescription(
         key="care_tomorrow",
         translation_key="care_tomorrow",
-        icon="mdi:calendar-arrow-right",
         value_fn=lambda c: (c.care_tomorrow or {}).get("state"),
         attrs_fn=lambda c: {
             k: v for k, v in (c.care_tomorrow or {}).items() if k != "state"
@@ -64,7 +63,6 @@ CHILD_SENSORS: tuple[VklassChildSensorDescription, ...] = (
     VklassChildSensorDescription(
         key="absences_upcoming",
         translation_key="absences_upcoming",
-        icon="mdi:calendar-remove",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda c: c.absences_upcoming,
         attrs_fn=lambda c: {"absences": c.absences or []},
@@ -72,7 +70,6 @@ CHILD_SENSORS: tuple[VklassChildSensorDescription, ...] = (
     VklassChildSensorDescription(
         key="menu",
         translation_key="menu",
-        icon="mdi:silverware-fork-knife",
         value_fn=lambda c: c.menu_state,
         attrs_fn=lambda c: {
             "date": c.menu_date,
@@ -86,7 +83,6 @@ GRADE_SENSORS: tuple[VklassChildSensorDescription, ...] = (
     VklassChildSensorDescription(
         key="merit_value",
         translation_key="merit_value",
-        icon="mdi:school",
         value_fn=lambda c: c.merit_value,
         attrs_fn=lambda c: {
             "term": c.merit_term,
@@ -96,7 +92,6 @@ GRADE_SENSORS: tuple[VklassChildSensorDescription, ...] = (
     VklassChildSensorDescription(
         key="current_grades",
         translation_key="current_grades",
-        icon="mdi:format-list-numbered",
         value_fn=lambda c: (
             None if c.grade_term is None else len(c.grades_current or {})
         ),
@@ -113,14 +108,12 @@ COURSE_SENSORS: tuple[VklassChildSensorDescription, ...] = (
     VklassChildSensorDescription(
         key="courses_active",
         translation_key="courses_active",
-        icon="mdi:book-open-variant",
         value_fn=lambda c: c.courses_active,
         attrs_fn=lambda c: {"courses": c.courses or []},
     ),
     VklassChildSensorDescription(
         key="course_attendance",
         translation_key="course_attendance",
-        icon="mdi:account-clock",
         native_unit_of_measurement="%",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda c: c.courses_attendance,
@@ -161,7 +154,6 @@ SERVICE_SENSORS: tuple[VklassServiceSensorDescription, ...] = (
     VklassServiceSensorDescription(
         key="news",
         translation_key="news",
-        icon="mdi:newspaper-variant-outline",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: d.news_summary.count,
         attrs_fn=lambda d: d.news_summary.as_attributes(),
@@ -169,14 +161,12 @@ SERVICE_SENSORS: tuple[VklassServiceSensorDescription, ...] = (
     VklassServiceSensorDescription(
         key="messages",
         translation_key="messages",
-        icon="mdi:message-badge-outline",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: d.scoreboard.get("messages"),
     ),
     VklassServiceSensorDescription(
         key="notifications",
         translation_key="notifications",
-        icon="mdi:bell-outline",
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda d: d.scoreboard.get("notifications"),
     ),
@@ -225,17 +215,17 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    entities: list[SensorEntity] = []
-    entities.extend(VklassServiceSensor(coordinator, entry, d) for d in SERVICE_SENSORS)
-    entities_by_child: dict[str, list] = {}
-    for child_name in coordinator.data.children:
-        # Grades and course judgements are always created. Their values stay unknown until a school id is known.
-        descriptions = (*CHILD_SENSORS, *GRADE_SENSORS, *COURSE_SENSORS)
-        child_entities = [
-            VklassChildSensor(coordinator, entry, child_name, description)
+    async_add_entities(
+        VklassServiceSensor(coordinator, entry, d) for d in SERVICE_SENSORS
+    )
+    # Grades and course judgements are always created. Their values stay unknown until a school id is known.
+    descriptions = (*CHILD_SENSORS, *GRADE_SENSORS, *COURSE_SENSORS)
+    async_add_child_entities(
+        coordinator,
+        entry,
+        async_add_entities,
+        lambda key, child: [
+            VklassChildSensor(coordinator, entry, key, description)
             for description in descriptions
-        ]
-        entities_by_child[child_name] = child_entities
-        entities.extend(child_entities)
-    async_add_entities(entities)
-    async_track_child_removal(coordinator, entry, entities_by_child)
+        ],
+    )

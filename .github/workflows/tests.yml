@@ -10,7 +10,7 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v4
       - uses: actions/setup-python@v5
         with:
@@ -26,7 +26,7 @@ jobs:
     name: pytest (real Home Assistant)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
       - uses: astral-sh/setup-uv@v4
       - uses: actions/setup-python@v5
         with:
@@ -35,5 +35,27 @@ jobs:
       - name: Install Home Assistant test harness
         run: uv sync --group test-ha
 
-      - name: Run pytest
-        run: uv run pytest tests_ha
+      - name: Run pytest with coverage
+        # pytest-cov comes with pytest-homeassistant-custom-component
+        run: >-
+          uv run pytest tests_ha
+          --cov=custom_components/vklass
+          --cov-report=term-missing
+
+  mypy-strict:
+    name: mypy --strict (real Home Assistant)
+    runs-on: ubuntu-latest
+    # Not blocking yet: strict typing against Home Assistant's own types has not been run before.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v6
+      - uses: astral-sh/setup-uv@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install Home Assistant and mypy
+        run: uv sync --group test-ha
+
+      - name: Run mypy in strict mode
+        run: uv run mypy --strict custom_components/vklass

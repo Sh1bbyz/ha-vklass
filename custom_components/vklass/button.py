@@ -7,6 +7,7 @@ because pressing it reports an absence to the school.
 from __future__ import annotations
 
 from homeassistant.components.button import ButtonEntity
+from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -15,12 +16,14 @@ from . import VklassConfigEntry
 from .api import VklassAuthError, VklassConnectionError
 from .const import DOMAIN
 from .coordinator import VklassCoordinator
-from .entity import VklassChildEntity, async_track_child_removal
-from .models import AbsenceReportResult
+from .entity import VklassChildEntity, async_add_child_entities
+from .models import AbsenceReportResult, ChildData
+
+# One press at a time, since each press sends a request to Vklass
+PARALLEL_UPDATES = 1
 
 
 class VklassReportAbsenceButton(VklassChildEntity, ButtonEntity):
-    _attr_icon = "mdi:account-off-outline"
     _attr_translation_key = "report_absence"
     _attr_entity_registry_enabled_default = False
 
@@ -30,8 +33,13 @@ class VklassReportAbsenceButton(VklassChildEntity, ButtonEntity):
         super().__init__(coordinator, entry, child_key, "report_absence")
 
     async def async_press(self) -> None:
+        student_id = self.child.id
+        if student_id is None:
+            raise HomeAssistantError(
+                translation_domain=DOMAIN, translation_key="student_not_found"
+            )
         try:
-            result = await self.coordinator.async_report_absence_today(self.child.id)
+            result = await self.coordinator.async_report_absence_today(student_id)
         except VklassAuthError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN, translation_key="login_rejected"
@@ -53,7 +61,7 @@ class VklassReportAbsenceButton(VklassChildEntity, ButtonEntity):
 class VklassUpdateButton(VklassChildEntity, ButtonEntity):
     """Refreshes all Vklass data now. One per child, so it can be used from any child's device."""
 
-    _attr_icon = "mdi:refresh"
+    _attr_entity_category = EntityCategory.CONFIG
     _attr_translation_key = "update"
 
     def __init__(
@@ -71,13 +79,13 @@ async def async_setup_entry(
     async_add_entities: AddEntitiesCallback,
 ) -> None:
     coordinator = entry.runtime_data
-    entities_by_child: dict[str, list] = {
-        key: [
+
+    def build(key: str, child: ChildData) -> list[VklassChildEntity]:
+        if child.id is None:
+            return []
+        return [
             VklassReportAbsenceButton(coordinator, entry, key),
             VklassUpdateButton(coordinator, entry, key),
         ]
-        for key, child in coordinator.data.children.items()
-        if child.id is not None
-    }
-    async_add_entities(e for elist in entities_by_child.values() for e in elist)
-    async_track_child_removal(coordinator, entry, entities_by_child)
+
+    async_add_child_entities(coordinator, entry, async_add_entities, build)

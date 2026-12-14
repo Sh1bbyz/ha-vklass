@@ -108,17 +108,13 @@ def test_fetch_timing_logged_at_debug():
     assert "_elapsed > 60" in source
 
 
-# ── Change 5: entity removal helper exists ───────────────────────────────────
-def test_async_track_child_removal_in_entity():
-    source = (INTEGRATION / "entity.py").read_text()
-    assert "async_track_child_removal" in source
-    assert "async_remove" in source
-
-
-def test_all_platforms_call_async_track_child_removal():
+# ── Change 5: per-child entities are added and removed as children come and go ──
+def test_all_platforms_use_async_add_child_entities():
+    # Entities are removed by Home Assistant with the child's device, not by the integration
+    assert "async_remove()" not in (INTEGRATION / "entity.py").read_text()
     for fname in ["sensor.py", "binary_sensor.py", "button.py", "calendar.py"]:
         src = (INTEGRATION / fname).read_text()
-        assert "async_track_child_removal" in src, f"{fname} missing call"
+        assert "async_add_child_entities" in src, f"{fname} missing call"
 
 
 # ── Change 6: news sensor caps intros and count ───────────────────────────────
