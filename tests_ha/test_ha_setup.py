@@ -180,6 +180,22 @@ async def test_new_child_gets_entities_without_reload(
     assert any("_900003_" in (e.unique_id or "") for e in entities)
 
 
+async def test_child_that_returns_gets_entities_again(
+    hass: HomeAssistant, fake_client: FakeVklassClient, loaded_entry: MockConfigEntry
+) -> None:
+    child = fake_client.children.pop("900002")
+    for _ in range(2):
+        await loaded_entry.runtime_data.async_refresh()
+        await hass.async_block_till_done()
+    fake_client.children["900002"] = child
+    await loaded_entry.runtime_data.async_refresh()
+    await hass.async_block_till_done()
+
+    registry = er.async_get(hass)
+    entities = er.async_entries_for_config_entry(registry, loaded_entry.entry_id)
+    assert any("_900002_" in (e.unique_id or "") for e in entities)
+
+
 async def test_device_of_a_removed_child_goes_after_two_refreshes(
     hass: HomeAssistant, fake_client: FakeVklassClient, loaded_entry: MockConfigEntry
 ) -> None:
@@ -187,14 +203,23 @@ async def test_device_of_a_removed_child_goes_after_two_refreshes(
     ident = (DOMAIN, f"{loaded_entry.entry_id}_900002")
     assert devices.async_get_device(identifiers={ident}) is not None
 
+    entities = er.async_get(hass)
+    calendar_id = entities.async_get_entity_id(
+        "calendar", DOMAIN, f"{loaded_entry.entry_id}_900002_schedule"
+    )
+
     del fake_client.children["900002"]
     await loaded_entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
-    # One refresh without the child is not enough
+    # One refresh without the child is not enough: its entities are only unavailable
     assert devices.async_get_device(identifiers={ident}) is not None
+    assert calendar_id is not None
+    state = hass.states.get(calendar_id)
+    assert state is not None and state.state == "unavailable"
 
     await loaded_entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
     assert devices.async_get_device(identifiers={ident}) is None
+    assert entities.async_get(calendar_id) is None
     # The account device stays
     assert devices.async_get_device(identifiers={(DOMAIN, loaded_entry.entry_id)})

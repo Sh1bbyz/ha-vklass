@@ -9,6 +9,7 @@ import logging
 import re
 import time
 from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from http.cookies import SimpleCookie
 from typing import Any, Final
@@ -19,6 +20,7 @@ import yarl
 
 from .const import (
     ABSENCE_URL,
+    ACCOUNT_SETTINGS_URL,
     AUTH_COOKIE,
     BASE_URL,
     CALENDAR_DAYS,
@@ -33,6 +35,10 @@ from .const import (
     DATA_PASSWORD,
     DATA_USERNAME,
     HOME_URL,
+    LOGIN_BACKOFF_MAX,
+    LOGIN_BACKOFF_START,
+    LOGIN_BLOCK_WINDOW,
+    LOGIN_MIN_GAP,
     LOGIN_PAGE,
     LOGIN_SIGNIN,
     NEWS_DAYS,
@@ -76,6 +82,61 @@ class VklassAuthError(Exception):
 
 class VklassConnectionError(Exception):
     """Vklass could not be reached or returned unexpected data."""
+
+
+# One child in the account settings: the hidden StudentId field, then the name in the heading
+ACCOUNT_CHILD_RE: Final = re.compile(
+    r'name="Children\[\d+\]\.StudentId" value="(\d+)"'
+    r'[\s\S]*?<span class="text-hard">([^<]+)</span>'
+)
+
+
+def _ids_by_name(known: Mapping[int, str]) -> dict[str, int]:
+    """Look-up from name to student id: full names, and first names when they are unique.
+
+    The welcome page cards show only the first name, the account settings the full name.
+    """
+    by_name: dict[str, int] = {}
+    first_names: dict[str, list[int]] = {}
+    for sid, name in known.items():
+        clean = name.strip().casefold()
+        if not clean:
+            continue
+        by_name[clean] = sid
+        first_names.setdefault(clean.split()[0], []).append(sid)
+    for first, sids in first_names.items():
+        if len(set(sids)) == 1:
+            by_name.setdefault(first, sids[0])
+    return by_name
+
+
+def _id_by_name_prefix(known: Mapping[int, str], name: str) -> int | None:
+    """The one known child whose full name starts with the card's name ("Alex" -> "Alex Testsson")."""
+    prefix = f"{name.strip().casefold()} "
+    hits = {sid for sid, full in known.items() if full.casefold().startswith(prefix)}
+    return hits.pop() if len(hits) == 1 else None
+
+
+def _cards_without_ids(page: str, children: Mapping[str, Any]) -> bool:
+    """True if the page has more child cards than children were found."""
+    return len(CHILD_CARD_RE.findall(page)) > len(children)
+
+
+# Monotonic time of the last successful sign-in per username, kept for the whole Home Assistant run,
+# so a coordinator created again after a failed setup still knows the password worked
+_LAST_GOOD_LOGIN: dict[str, float] = {}
+
+
+@dataclass(slots=True)
+class _LoginPacing:
+    """When the next background sign-in may be tried, and how many refusals came in a row."""
+
+    next_allowed: float = 0.0
+    refusals: int = 0
+
+
+# Per username, for the whole Home Assistant run, so a reloaded entry keeps the pacing
+_LOGIN_PACING: dict[str, _LoginPacing] = {}
 
 
 class VklassSessionExpiredError(VklassConnectionError):
@@ -125,13 +186,18 @@ class VklassClient:
         password: str | None = None,
         cookie: str | None = None,
         on_cookie_update: Callable[[str], None] | None = None,
+        *,
+        paced: bool = True,
     ) -> None:
         """Use username and password, or a Vklass session cookie. Never both.
 
         session is an aiohttp session owned by this client alone (never shared between
         accounts), so that each account's cookies stay isolated.
         on_cookie_update is called with the new value when Vklass rotates the cookie.
+        paced=False is for the setup and reauth forms: the user starts those sign-ins, so they are
+        not held back by the pacing of background sign-ins.
         """
+        self._paced = paced
         self._username = username
         self._password = password
         self._cookie = cookie
@@ -177,6 +243,16 @@ class VklassClient:
             _LOGGER.debug("Login: using the session cookie, no sign-in request needed")
             self._authenticated = True
             return
+        user_key = (self._username or "").casefold()
+        pacing = _LOGIN_PACING.setdefault(user_key, _LoginPacing())
+        now = time.monotonic()
+        if self._paced and now < pacing.next_allowed:
+            _LOGGER.debug(
+                "Login: waiting %d s before the next sign-in attempt",
+                pacing.next_allowed - now,
+            )
+            raise VklassConnectionError("Waiting before signing in to Vklass again")
+        pacing.next_allowed = now + LOGIN_MIN_GAP.total_seconds()
         _LOGGER.debug("Login: starting sign-in with username and password")
         self._session.cookie_jar.clear()
         self._pending_redirect = None
@@ -226,8 +302,28 @@ class VklassClient:
             )
             self._authenticated = True
             self._last_login = time.monotonic()
+            _LAST_GOOD_LOGIN[user_key] = self._last_login
+            pacing.refusals = 0
             return
         if response.status_code == 200:
+            # Back off: 15 min, 30 min, 1 h, then 2 h between attempts while refused
+            backoff = min(
+                LOGIN_BACKOFF_START.total_seconds() * 2**pacing.refusals,
+                LOGIN_BACKOFF_MAX.total_seconds(),
+            )
+            pacing.refusals += 1
+            pacing.next_allowed = time.monotonic() + backoff
+            good = _LAST_GOOD_LOGIN.get((self._username or "").casefold())
+            if (
+                good is not None
+                and time.monotonic() - good < LOGIN_BLOCK_WINDOW.total_seconds()
+            ):
+                # The same credentials worked minutes ago, so this is a block, not a wrong password
+                _LOGGER.debug(
+                    "Login rejected with HTTP 200 shortly after a successful sign-in: "
+                    "treated as a temporary block"
+                )
+                raise VklassConnectionError("Vklass temporarily refused the sign-in")
             # 200 is also what a blocked request can look like, so the log says both possibilities
             _LOGGER.debug(
                 "Login rejected: sign-in returned HTTP 200. Either the credentials are wrong, "
@@ -320,15 +416,26 @@ class VklassClient:
         self._sync_cookie()
         return response
 
-    async def get_children(self) -> dict[str, dict[str, Any]]:
+    async def get_children(
+        self, known: Mapping[int, str] | None = None
+    ) -> dict[str, dict[str, Any]]:
         """Return children from the welcome page, keyed by student id as a string.
 
         Every student id referenced on the page belongs to the account. Ids without
         a readable card get a placeholder name, so they still get their data.
+        `known` maps student ids to names seen before. A card with a name but no id
+        (the id link is missing on holidays) is matched to a known child by name.
         """
         page = (await self._request("GET", HOME_URL)).text
+        known = dict(known or {})
         try:
-            children = self._parse_children(page)
+            children = self._parse_children(page, known)
+            if _cards_without_ids(page, children):
+                # A card had no id and no known name: the account settings list every child
+                account = await self.get_account_children()
+                if any(sid not in known for sid in account):
+                    known.update(account)
+                    children = self._parse_children(page, known)
         except (ValueError, IndexError, AttributeError) as err:
             raise VklassConnectionError(
                 "Could not parse the Vklass welcome page"
@@ -339,21 +446,48 @@ class VklassClient:
             )
         return children
 
-    def _parse_children(self, page: str) -> dict[str, dict[str, Any]]:
+    async def get_account_children(self) -> dict[int, str]:
+        """Student id and full name of every child, from the account settings page.
+
+        The page also holds phone numbers and e-mail addresses. Only ids and names are read,
+        and the page is never logged.
+        """
+        page = (await self._request("GET", ACCOUNT_SETTINGS_URL)).text
+        children: dict[int, str] = {}
+        for match in ACCOUNT_CHILD_RE.finditer(page):
+            children[int(match.group(1))] = html.unescape(match.group(2)).strip()
+        _LOGGER.debug("Account settings: %d children", len(children))
+        return children
+
+    def _parse_children(
+        self, page: str, known: Mapping[int, str]
+    ) -> dict[str, dict[str, Any]]:
         children: dict[str, dict[str, Any]] = {}
+        id_by_name = _ids_by_name(known)
 
         for block in CHILD_CARD_RE.findall(page):
             block = block.replace("\r\n", "").replace("\t", "")
             names = NAME_RE.findall(block)
             ids = ID_RE.findall(block) or DATA_STUDENT_RE.findall(block)
             student_id = int(ids[0]) if ids and ids[0].isdigit() else None
-            if not names or student_id is None:
-                _LOGGER.debug("Skipping a welcome card without name or student id")
+            name = html.unescape(names[0]).strip() if names else ""
+            if student_id is None and name:
+                student_id = id_by_name.get(name.casefold()) or _id_by_name_prefix(
+                    known, name
+                )
+                if student_id is not None:
+                    _LOGGER.debug("A welcome card had no student id: matched by name")
+            if not name or student_id is None:
+                _LOGGER.debug(
+                    "Skipping a welcome card (name found: %s, student id found: %s)",
+                    bool(name),
+                    student_id is not None,
+                )
                 continue
             caretime = CARETIME_RE.findall(block)
             check = CHECK_RE.findall(block)
             children[str(student_id)] = {
-                "name": html.unescape(names[0]).strip(),
+                "name": name,
                 "id": student_id,
                 "school_id": None,
                 "caretime": caretime[0].replace("&#x2013;", "-").replace(" ", "")

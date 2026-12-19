@@ -93,5 +93,61 @@ async def test_no_second_sign_in_right_after_success():
     raise AssertionError("expected VklassConnectionError, not a second sign-in")
 
 
+class RejectingSignIn(SignInSession):
+    """The login page works, but the sign-in answers HTTP 200 (wrong password or blocked)."""
+
+    def respond(self, method, url, **kw):
+        if method == "POST":
+            return FakeResp(status=200, text="")
+        return super().respond(method, url, **kw)
+
+
+async def test_rejection_soon_after_a_good_sign_in_is_a_temporary_block():
+    await api.VklassClient(SignInSession(), "Block-User", "test-pass").login()
+    try:
+        await api.VklassClient(
+            RejectingSignIn(), "block-user", "test-pass", paced=False
+        ).login()
+    except api.VklassAuthError:
+        raise AssertionError("a block must not ask for a new password")
+    except api.VklassConnectionError:
+        return
+    raise AssertionError("expected VklassConnectionError")
+
+
+async def test_rejection_without_a_recent_good_sign_in_is_a_wrong_password():
+    try:
+        await api.VklassClient(RejectingSignIn(), "new-user", "wrong").login()
+    except api.VklassAuthError:
+        return
+    raise AssertionError("expected VklassAuthError")
+
+
+async def test_background_sign_ins_are_paced():
+    client = api.VklassClient(SignInSession(), "pace-user", "test-pass")
+    await client.login()
+    # A second background sign-in within LOGIN_MIN_GAP does not reach Vklass
+    session = SignInSession()
+    second = api.VklassClient(session, "pace-user", "test-pass")
+    try:
+        await second.login()
+    except api.VklassConnectionError:
+        assert session.gets == []
+    else:
+        raise AssertionError("expected the sign-in to wait")
+    # The setup and reauth forms are not held back
+    await api.VklassClient(SignInSession(), "pace-user", "x", paced=False).login()
+
+
+async def test_refused_sign_in_backs_off():
+    try:
+        await api.VklassClient(RejectingSignIn(), "backoff-user", "wrong").login()
+    except api.VklassAuthError:
+        pass
+    pacing = api._LOGIN_PACING["backoff-user"]
+    assert pacing.refusals == 1
+    assert pacing.next_allowed - api.time.monotonic() > 14 * 60
+
+
 if __name__ == "__main__":
     run_tests(globals())

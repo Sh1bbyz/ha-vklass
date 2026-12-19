@@ -104,7 +104,7 @@ async def _children_for_password(
 ) -> dict[str, dict[str, Any]]:
     # A short-lived session, just for this one validation call.
     async with aiohttp.ClientSession() as session:
-        client = VklassClient(session, username, password)
+        client = VklassClient(session, username, password, paced=False)
         await client.login()
         return await _prepare_children(client)
 
@@ -117,7 +117,7 @@ async def _children_for_cookie(cookie: str) -> dict[str, dict[str, Any]]:
 
 async def _validate_password(username: str, password: str) -> None:
     async with aiohttp.ClientSession() as session:
-        await VklassClient(session, username, password).login()
+        await VklassClient(session, username, password, paced=False).login()
 
 
 def child_fields(

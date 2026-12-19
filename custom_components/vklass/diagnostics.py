@@ -13,7 +13,13 @@ from homeassistant.components.diagnostics import async_redact_data
 from homeassistant.core import HomeAssistant
 
 from . import VklassConfigEntry
-from .const import DATA_COOKIE, DATA_PASSWORD, DATA_SCHOOL_IDS, DATA_USERNAME
+from .const import (
+    DATA_COOKIE,
+    DATA_KNOWN_CHILDREN,
+    DATA_PASSWORD,
+    DATA_SCHOOL_IDS,
+    DATA_USERNAME,
+)
 
 TO_REDACT = {DATA_USERNAME, DATA_PASSWORD, DATA_COOKIE}
 
@@ -23,12 +29,18 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     data = entry.runtime_data.data
     # Discovered school ids are keyed by student id, so only their count is included
-    config = {k: v for k, v in entry.data.items() if k != DATA_SCHOOL_IDS}
+    # Saved school ids and children's names are keyed by student id, so only their counts are included
+    config = {
+        k: v
+        for k, v in entry.data.items()
+        if k not in (DATA_SCHOOL_IDS, DATA_KNOWN_CHILDREN)
+    }
 
     return {
         "config": async_redact_data(config, TO_REDACT),
         "school_ids_configured": len(entry.options.get("school_ids", {})),
         "school_ids_discovered": len(entry.data.get(DATA_SCHOOL_IDS, {})),
+        "children_remembered": len(entry.data.get(DATA_KNOWN_CHILDREN, {})),
         "children": [
             {
                 "has_school_id": child.school_id is not None,

@@ -10,6 +10,8 @@ LOGIN_SIGNIN: Final = f"{LOGIN_PAGE}/signin"
 BASE_URL: Final = "https://custodian.vklass.se"
 HOME_URL: Final = f"{BASE_URL}/Home/Welcome"
 NEWS_URL: Final = f"{BASE_URL}/Home/News/"
+# Lists every child with student id and full name, also on holidays. Only ids and names are read from it.
+ACCOUNT_SETTINGS_URL: Final = f"{BASE_URL}/Account/Settings/"
 CALENDAR_URL: Final = f"{BASE_URL}/Events/FullCalendar"
 CARE_URL: Final = f"{BASE_URL}/CareSchedule/Overview/"
 SCOREBOARD_URL: Final = f"{BASE_URL}/Account/Scoreboard"
@@ -24,6 +26,17 @@ CARE_ISSUE_AFTER: Final = timedelta(days=2)
 SCHOOL_DATA_WEEKDAY: Final = 4
 # A child missing from this many full refreshes in a row has its device removed
 STALE_DEVICE_REFRESHES: Final = 2
+# A rejected sign-in this soon after a successful one with the same username counts as a temporary
+# block, not as a wrong password (Vklass answers quick repeated sign-ins the same way)
+LOGIN_BLOCK_WINDOW: Final = timedelta(minutes=15)
+# Sign-in pacing for background sign-ins (not the setup and reauth forms, which the user starts):
+# at least this long between two attempts with the same username
+LOGIN_MIN_GAP: Final = timedelta(minutes=2)
+# after a refused sign-in, wait this long, doubling for each refusal in a row, up to LOGIN_BACKOFF_MAX
+LOGIN_BACKOFF_START: Final = timedelta(minutes=15)
+LOGIN_BACKOFF_MAX: Final = timedelta(hours=2)
+# Names of children seen before, by student id. Lets a welcome card without an id be matched by name
+DATA_KNOWN_CHILDREN: Final = "known_children"
 # Discovered school ids, kept in the config entry data so they are not looked up at every start
 DATA_SCHOOL_IDS: Final = "discovered_school_ids"
 # When the care schedule started failing, kept over restarts so the Repairs issue can still appear

@@ -34,6 +34,7 @@ from .const import (
     CARE_ISSUE_AFTER,
     DATA_CARE_FAILING_SINCE,
     DATA_COOKIE,
+    DATA_KNOWN_CHILDREN,
     DATA_SCHOOL_IDS,
     DOMAIN,
     FULL_REFRESH_HOURS,
@@ -389,8 +390,13 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         self.data.scoreboard = scoreboard
         self.data.news = news
         self.data.news_summary = summarize_news(news)
-        _LOGGER.debug("Light refresh: scoreboard and %d news articles", len(news))
-        self.async_set_updated_data(self.data)
+        _LOGGER.debug(
+            "Hourly check done: unread messages, notifications and %d news articles updated",
+            len(news),
+        )
+        # Not async_set_updated_data: it logs "Manually updated vklass data", which reads as if
+        # someone pressed something. The data object is updated in place, so only notify the entities.
+        self.async_update_listeners()
 
     async def async_report_absence_today(self, student_id: int) -> AbsenceReportResult:
         """Report an absence for today for one child."""
@@ -480,10 +486,9 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         """Full refresh."""
         _t0 = time.monotonic()
         await self.client.ensure_login()
-        children = {
-            key: ChildData.from_api(raw)
-            for key, raw in (await self.client.get_children()).items()
-        }
+        raw_children = await self.client.get_children(self._known_children())
+        self._remember_children(raw_children)
+        children = {key: ChildData.from_api(raw) for key, raw in raw_children.items()}
         overrides: dict[str, int] = self.config_entry.options.get(OPTION_SCHOOL_IDS, {})
 
         # School ids: discovered automatically, kept if found, and overridable in the options flow.
@@ -584,7 +589,7 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
     async def _async_fetch_presence(self) -> None:
         """Attendance (welcome page) and care times (care schedule)."""
         await self.client.ensure_login()
-        fresh = await self.client.get_children()
+        fresh = await self.client.get_children(self._known_children())
         care = await self.client.get_care_schedule()
         self._care_ok()
         await self._async_ensure_shown_week(care)
@@ -636,6 +641,36 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         data = await self._async_fetch_school_data(student_id, school_id)
         self._school_cache[key] = (school_id, data)
         return data
+
+    def _known_children(self) -> dict[int, str]:
+        """Names of children seen before: the children's devices, then the saved list (which wins)."""
+        entry_id = self.config_entry.entry_id
+        known: dict[int, str] = {}
+        registry = dr.async_get(self.hass)
+        for device in dr.async_entries_for_config_entry(registry, entry_id):
+            for domain, ident in device.identifiers:
+                key = ident.removeprefix(f"{entry_id}_")
+                if domain == DOMAIN and key != ident and key.isdigit() and device.name:
+                    known[int(key)] = device.name
+        stored: dict[str, str] = self.config_entry.data.get(DATA_KNOWN_CHILDREN, {})
+        known.update({int(sid): name for sid, name in stored.items()})
+        return known
+
+    @callback
+    def _remember_children(self, children: Mapping[str, Mapping[str, Any]]) -> None:
+        """Keep each child's name and id in the entry data. Placeholder names are not kept."""
+        stored: dict[str, str] = dict(
+            self.config_entry.data.get(DATA_KNOWN_CHILDREN, {})
+        )
+        for key, child in children.items():
+            name = child["name"]
+            if name and not name.startswith("Student "):
+                stored[key] = name
+        if stored != self.config_entry.data.get(DATA_KNOWN_CHILDREN, {}):
+            self.hass.config_entries.async_update_entry(
+                self.config_entry,
+                data={**self.config_entry.data, DATA_KNOWN_CHILDREN: stored},
+            )
 
     @callback
     def _save_discovered(self) -> None:

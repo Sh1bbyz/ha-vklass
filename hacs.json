@@ -2,5 +2,7 @@
   "name": "Vklass",
   "homeassistant": "2024.12.0",
   "zip_release": true,
-  "filename": "vklass.zip"
+  "filename": "vklass.zip",
+  "country": "SE",
+  "hide_default_branch": true
 }

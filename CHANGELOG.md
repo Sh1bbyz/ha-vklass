@@ -1,12 +1,19 @@
-## 0.4.5
+## 0.4.6
 
+- If the welcome page has a child card without an id and no known name, the student ids and full names are read from the account settings page (`/Account/Settings/`), which lists every child also on holidays. A card name matches a full name that starts with it ("Alex" -> "Alex Testsson"). Only ids and names are read from that page, and it is fetched only when needed.
+- Sign-ins are paced: at least 2 minutes between attempts with the same username, and after a refused sign-in 15 minutes, then 30, 60 and at most 120 between attempts. Applies to background sign-ins only, not the setup and reauth forms.
+- A sign-in refused with HTTP 200 within 15 minutes of a successful sign-in with the same username counts as a temporary block, so Home Assistant retries instead of asking for the password again. Vklass refuses quick repeated sign-ins this way, for example when a failed setup is retried after 5 seconds.
+- Fixed: on holidays the welcome page cards have no link with the student id (confirmed with the real holiday page, now a test fixture), so no children were found and every refresh failed. A card without an id is now matched by name to a child seen before (the children's devices, and a list kept in the entry data). The debug log says what a skipped card lacked.
+- `hacs.json`: `"country": "SE"`, since Vklass is only used in Sweden, and `"hide_default_branch": true`, so HACS only offers releases.
+- The hourly check logs "Hourly check done: unread messages, notifications and N news articles updated" instead of Home Assistant's "Manually updated vklass data".
+- Typing: `VklassConfigEntry` is defined in `coordinator.py`, and the coordinator's `config_entry` is never `None`. The absence button and the calendar handle a child without an id. Fixes the `mypy --strict` errors against Home Assistant.
 - Attendance and care times are checked 07:00–08:30 and 15:30–17:00 on weekdays (was 07:00–09:30 and 15:00–17:00).
 - Messages and news are checked once a day on weekends, at 12:00. The full refreshes at 07 and 17 also fetch them.
 - Platforms set `PARALLEL_UPDATES`: 0 for entities that only read data, 1 for buttons, so only one press at a time talks to Vklass.
 - The `set_care_day` action is registered in `async_setup`, so it exists even before an entry is loaded. Setup is UI only (`CONFIG_SCHEMA`).
 - Icons are in `icons.json` instead of the code. Holiday confirmation shows a different icon when nothing is needed.
 - The update button is a configuration entity.
-- A child who appears on the account gets its entities without reloading. The device of a child who has been missing for two full refreshes is removed, and such a device can also be deleted in the UI.
+- A child who appears on the account gets its entities without reloading. A missing child's entities show as unavailable. After two full refreshes without the child, its device and entities are removed. Such a device can also be deleted in the UI.
 - The start of a care schedule failure is kept over restarts, so the Repairs issue still appears after 2 days.
 - README: documents the `vklass.set_care_day` action and how to remove the integration, and the setup steps mention the cookie.
 - CI: all workflows use `actions/checkout@v6`. Tests in a real Home Assistant cover the cookie, reauth and options flows, new and removed children, and measure coverage. A non-blocking job runs `mypy --strict` against Home Assistant.
@@ -22,6 +29,9 @@
 - The 10-minute keepalive is replaced by an hourly light refresh of unread messages, notifications and news. Sensors for these now update every hour instead of only at the full refresh. It also keeps the session alive (a session has been seen to last over 8 hours idle). About 32 requests a day instead of about 96 (password login), 48 instead of 144 (cookie).
 - New number entity "Messages and news interval" (disabled by default) on the Vklass device: 15–240 minutes, kept over restarts. Disabling it goes back to 60 minutes.
 - Removed `info.md`. HACS shows README.md (`render_readme`).
+
+## 0.4.5
+
 - Each child's data is a dataclass (`ChildData` in `models.py`) instead of a dict. Unknown fields raise an error instead of passing silently.
 - A Repairs issue appears when the care schedule has been unreadable for 2 days, and disappears when it can be read again.
 - The debug log no longer writes student ids when grades or courses are missing, or when a child's entities are removed.

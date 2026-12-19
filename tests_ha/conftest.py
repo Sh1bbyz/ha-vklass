@@ -57,7 +57,9 @@ class FakeVklassClient:
     async def login(self) -> None:
         self.calls.append("login")
 
-    async def get_children(self) -> dict[str, dict[str, Any]]:
+    async def get_children(
+        self, known: dict[int, str] | None = None
+    ) -> dict[str, dict[str, Any]]:
         self.calls.append("children")
         return {key: dict(child) for key, child in self.children.items()}
 
