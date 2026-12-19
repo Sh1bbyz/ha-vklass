@@ -1,3 +1,10 @@
+## 0.4.8
+
+- New event `vklass_new_article`, fired once for each new news article, with the full text and the attachments downloaded to `media/vklass/<article id>/` with the integration's own session. Announced ids are stored, so a restart does not announce them again; the first run only records the current articles.
+- New action `vklass.resend_news_article`: fires the event again for the newest (or a given) current article, for testing automations.
+- New example `examples/automation_news_summary_ai.yaml`: AI summary of new articles and their PDFs, sent as a notification.
+- Fixed: an account without care (no fritids) gets HTTP 403 on the care page. With a cookie login this failed the whole setup with "The Vklass session cookie has expired". A 403 on the care page now means no care data.
+
 ## 0.4.6
 
 - If the welcome page has a child card without an id and no known name, the student ids and full names are read from the account settings page (`/Account/Settings/`), which lists every child also on holidays. A card name matches a full name that starts with it ("Alex" -> "Alex Testsson"). Only ids and names are read from that page, and it is fetched only when needed.

@@ -177,6 +177,9 @@
     },
     "update_failed": {
       "message": "Could not update from Vklass: {error}"
+    },
+    "news_article_not_found": {
+      "message": "No current news article with that id was found."
     }
   },
   "issues": {
@@ -221,6 +224,16 @@
         "message": {
           "name": "Message to staff",
           "description": "Visible to the staff at the care schedule."
+        }
+      }
+    },
+    "resend_news_article": {
+      "name": "Resend news article",
+      "description": "Fire the vklass_new_article event again for a current news article, with its attachments. For testing automations.",
+      "fields": {
+        "article_id": {
+          "name": "Article id",
+          "description": "The article's id (the number at the end of its URL). Leave empty for the newest article."
         }
       }
     }

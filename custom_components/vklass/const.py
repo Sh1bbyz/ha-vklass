@@ -52,6 +52,8 @@ PRESENCE_AFTERNOON_END: Final = time(17, 0)
 RECOMPUTE_INTERVAL: Final = timedelta(hours=1)
 CALENDAR_DAYS: Final = 7
 REQUEST_TIMEOUT: Final = 20
+# Largest news attachment that is downloaded
+MAX_DOWNLOAD_BYTES: Final = 25_000_000
 IDROTT_CODE: Final = "idh"
 LESSON_EVENT_TYPE: Final = 1
 NEWS_DAYS: Final = 3

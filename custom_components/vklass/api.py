@@ -41,6 +41,7 @@ from .const import (
     LOGIN_MIN_GAP,
     LOGIN_PAGE,
     LOGIN_SIGNIN,
+    MAX_DOWNLOAD_BYTES,
     NEWS_DAYS,
     NEWS_URL,
     REQUEST_TIMEOUT,
@@ -573,6 +574,46 @@ class VklassClient:
             news.append(_news_entry(article))
         _LOGGER.debug("News: %d articles in the last %d days", len(news), NEWS_DAYS)
         return news
+
+    async def download_file(self, url: str) -> tuple[bytes, str | None]:
+        """Download a news attachment with the signed-in session. Returns (content, content type).
+
+        Only https URLs on vklass.se hosts are fetched, so the session cookie is never sent elsewhere.
+        A page instead of a file (a sign-in page after a lost session) is refused rather than saved.
+        """
+        parsed = yarl.URL(url)
+        host = (parsed.host or "").lower()
+        if parsed.scheme != "https" or not (
+            host == "vklass.se" or host.endswith(".vklass.se")
+        ):
+            raise VklassConnectionError(f"Not a Vklass file URL: {host or url}")
+        headers = {"User-Agent": USER_AGENT}
+        async with self._lock:
+            try:
+                async with self._session.get(
+                    url, timeout=self._timeout, headers=headers, allow_redirects=True
+                ) as resp:
+                    if resp.status != 200:
+                        raise VklassConnectionError(
+                            f"{_path(url)} returned HTTP {resp.status}"
+                        )
+                    content_type = resp.headers.get("Content-Type")
+                    if (
+                        content_type
+                        and content_type.split(";")[0].strip() == "text/html"
+                    ):
+                        raise VklassConnectionError(
+                            f"{_path(url)} returned a web page, not a file"
+                        )
+                    data = await resp.content.read(MAX_DOWNLOAD_BYTES + 1)
+            except aiohttp.ClientError as err:
+                raise VklassConnectionError(str(err)) from err
+        if len(data) > MAX_DOWNLOAD_BYTES:
+            raise VklassConnectionError(
+                f"{_path(url)} is larger than {MAX_DOWNLOAD_BYTES // 1_000_000} MB"
+            )
+        _LOGGER.debug("Downloaded %s (%d bytes)", _path(url), len(data))
+        return data, content_type
 
     async def get_calendar(
         self,

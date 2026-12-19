@@ -13,5 +13,5 @@
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/fatuuse/ha-vklass/issues",
   "requirements": [],
-  "version": "0.4.7"
+  "version": "0.4.8"
 }
