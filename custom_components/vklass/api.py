@@ -334,10 +334,23 @@ class VklassClient:
         raise VklassConnectionError(f"Login returned HTTP {response.status_code}")
 
     async def _request(
-        self, method: str, url: str, *, retry: bool = True, **kwargs: Any
+        self,
+        method: str,
+        url: str,
+        *,
+        retry: bool = True,
+        forbidden_ok: bool = False,
+        **kwargs: Any,
     ) -> _Response:
+        """forbidden_ok=True returns an HTTP 403 to the caller instead of treating it as a lost session.
+
+        For pages that answer 403 when the account has no access to them (the care schedule on an
+        account without care), while the session itself is fine.
+        """
         async with self._lock:
-            return await self._request_unlocked(method, url, retry=retry, **kwargs)
+            return await self._request_unlocked(
+                method, url, retry=retry, forbidden_ok=forbidden_ok, **kwargs
+            )
 
     async def _follow_pending_redirect(self) -> None:
         target = self._pending_redirect
@@ -355,7 +368,13 @@ class VklassClient:
         )
 
     async def _request_unlocked(
-        self, method: str, url: str, *, retry: bool = True, **kwargs: Any
+        self,
+        method: str,
+        url: str,
+        *,
+        retry: bool = True,
+        forbidden_ok: bool = False,
+        **kwargs: Any,
     ) -> _Response:
         try:
             response = await self._fetch_raw(
@@ -364,10 +383,16 @@ class VklassClient:
         except aiohttp.ClientError as err:
             raise VklassConnectionError(str(err)) from err
 
+        if forbidden_ok and response.status_code == 403 and not self._pending_redirect:
+            _LOGGER.debug("%s %s returned HTTP 403 (no access)", method, _path(url))
+            return response
+
         if response.status_code in (302, 401, 403) and self._pending_redirect:
             # Refused right after a sign-in without the redirect: follow it and try once more
             await self._follow_pending_redirect()
-            return await self._request_unlocked(method, url, retry=retry, **kwargs)
+            return await self._request_unlocked(
+                method, url, retry=retry, forbidden_ok=forbidden_ok, **kwargs
+            )
         if response.status_code == 200 and self._pending_redirect:
             _LOGGER.debug("Login: the sign-in redirect was not needed")
             self._pending_redirect = None
@@ -391,7 +416,9 @@ class VklassClient:
                     response.status_code,
                 )
                 await self._login()
-                return await self._request_unlocked(method, url, retry=False, **kwargs)
+                return await self._request_unlocked(
+                    method, url, retry=False, forbidden_ok=forbidden_ok, **kwargs
+                )
             if response.status_code in (302, 401, 403) and self._cookie is not None:
                 _LOGGER.debug(
                     "Session check failed: the cookie was refused on %s (HTTP %s), re-authentication is needed",
@@ -617,8 +644,16 @@ class VklassClient:
         return events
 
     async def get_care_schedule(self) -> dict[int, dict[str, Any]]:
-        """Return care schedule and holidays per student id."""
-        page = (await self._request("GET", CARE_URL)).text
+        """Return care schedule and holidays per student id.
+
+        An account without care gets HTTP 403 on the care page. That is not a lost session,
+        so it is returned as no care data instead of an authentication error.
+        """
+        response = await self._request("GET", CARE_URL, forbidden_ok=True)
+        if response.status_code == 403:
+            _LOGGER.debug("Care schedule: HTTP 403, the account has no care")
+            return {}
+        page = response.text
         children = parse_care_schedule(page)
         _LOGGER.debug("Care schedule: %d children with schedule data", len(children))
         return children
