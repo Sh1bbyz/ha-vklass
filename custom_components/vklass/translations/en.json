@@ -36,7 +36,17 @@
         "description": "Choose which calendar categories to show and how to hide all-day events. School ids are found automatically. You can change these later under Configure.",
         "data": {
           "calendar_categories": "Calendar categories",
-          "hide_multiday_all_day": "Hide all-day events that span several days"
+          "hide_multiday_all_day": "Hide all-day events that span several days",
+          "news_lookback_days": "News look-back for the new-article event",
+          "news_event_text_length": "Maximum text length in the event",
+          "download_attachments": "Download news attachments",
+          "attachment_retention_days": "Remove downloaded attachments after"
+        },
+        "data_description": {
+          "news_lookback_days": "How many days back new articles are announced with the event vklass_new_article (and their attachments downloaded). Articles older than 3 days are marked backfill. The news sensor still shows the last 3 days.",
+          "news_event_text_length": "Characters of article text in the event. Events are stored in the database, so keep it short. 0 leaves the text out.",
+          "download_attachments": "Saves attachments (for example weekly letters as PDF) in the media folder, media/vklass/<article id>/, which every Home Assistant user can see in the media browser. Off by default.",
+          "attachment_retention_days": "Days before a downloaded article folder is removed. 0 keeps them."
         }
       }
     },
@@ -58,7 +68,17 @@
         "description": "School ids are found automatically. If a child has more than one possible school id, choose the right one. Leave a field empty to keep the automatic choice. Children without a school id have no grades or course data.",
         "data": {
           "calendar_categories": "Calendar categories",
-          "hide_multiday_all_day": "Hide all-day events that span several days"
+          "hide_multiday_all_day": "Hide all-day events that span several days",
+          "news_lookback_days": "News look-back for the new-article event",
+          "news_event_text_length": "Maximum text length in the event",
+          "download_attachments": "Download news attachments",
+          "attachment_retention_days": "Remove downloaded attachments after"
+        },
+        "data_description": {
+          "news_lookback_days": "How many days back new articles are announced with the event vklass_new_article (and their attachments downloaded). Articles older than 3 days are marked backfill. The news sensor still shows the last 3 days.",
+          "news_event_text_length": "Characters of article text in the event. Events are stored in the database, so keep it short. 0 leaves the text out.",
+          "download_attachments": "Saves attachments (for example weekly letters as PDF) in the media folder, media/vklass/<article id>/, which every Home Assistant user can see in the media browser. Off by default.",
+          "attachment_retention_days": "Days before a downloaded article folder is removed. 0 keeps them."
         }
       }
     }
@@ -177,6 +197,12 @@
     },
     "update_failed": {
       "message": "Could not update from Vklass: {error}"
+    },
+    "news_article_not_found": {
+      "message": "No current news article with that id was found."
+    },
+    "not_loaded": {
+      "message": "The Vklass integration is not loaded."
     }
   },
   "issues": {
@@ -221,6 +247,26 @@
         "message": {
           "name": "Message to staff",
           "description": "Visible to the staff at the care schedule."
+        }
+      }
+    },
+    "resend_news_article": {
+      "name": "Resend news article",
+      "description": "Fire the vklass_new_article event again for a current news article, with its attachments. For testing automations.",
+      "fields": {
+        "article_id": {
+          "name": "Article id",
+          "description": "The article's id (the number at the end of its URL). Leave empty for the newest article. Articles up to 60 days old can be resent."
+        }
+      }
+    },
+    "list_news": {
+      "name": "List news",
+      "description": "Return the news articles of the last days, newest first, with id, title, children and attachment names. Announces nothing.",
+      "fields": {
+        "days": {
+          "name": "Days",
+          "description": "How many days back to list (1–60)."
         }
       }
     }

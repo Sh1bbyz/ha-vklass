@@ -36,3 +36,22 @@ set_care_day:
       selector:
         text:
           multiline: true
+
+resend_news_article:
+  fields:
+    article_id:
+      example: 4924864
+      selector:
+        number:
+          min: 1
+          mode: box
+
+list_news:
+  fields:
+    days:
+      default: 30
+      selector:
+        number:
+          min: 1
+          max: 60
+          mode: box

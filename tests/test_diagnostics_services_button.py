@@ -373,7 +373,7 @@ class _LightClient:
             raise self.error
         return {"messages": 3, "notifications": 1}
 
-    async def get_news(self) -> list[dict[str, str]]:
+    async def get_news(self, days: int = 3) -> list[dict[str, str]]:
         return [{"title": "Test news", "published": "2026-12-04", "intro": "x"}]
 
 
@@ -392,6 +392,11 @@ def _light_coordinator(error: Exception | None = None, cookie: bool = False):
     pushed: list[object] = []
     coordinator.async_update_listeners = lambda: pushed.append(coordinator.data)
     coordinator._session_ok = lambda: None
+    coordinator.archived = []
+    coordinator._archive_news = coordinator.archived.append
+    coordinator.news_archive = SimpleNamespace(
+        settings=SimpleNamespace(lookback_days=3)
+    )
     return coordinator, pushed
 
 
@@ -401,6 +406,7 @@ async def test_light_refresh_updates_scoreboard_and_news():
     assert coordinator.data.scoreboard == {"messages": 3, "notifications": 1}
     assert coordinator.data.news_summary.count == 1
     assert pushed == [coordinator.data]
+    assert coordinator.archived == [coordinator.data.news]
 
 
 async def test_light_refresh_failure_keeps_old_data():
