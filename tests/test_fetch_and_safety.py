@@ -10,7 +10,6 @@ import pathlib
 import sys
 import types
 from datetime import date, timedelta
-from types import SimpleNamespace
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PKG = "vklass_under_test_fetch"
@@ -22,14 +21,14 @@ api = importlib.import_module(f"{PKG}.api")
 summaries = importlib.import_module(f"{PKG}.summaries")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _fakeaio import FakeSession, run_tests
+from _fakeaio import FakeResp, FakeSession, run_tests
 
 
 def _client(pages: dict[str, str]):
     client = api.VklassClient(FakeSession(), "test-user", "test-pass")
 
     async def fake_request(method, url, **kw):
-        return SimpleNamespace(text=pages.get(url, ""), status_code=200, json=list)
+        return FakeResp(status=200, text=pages.get(url, "[]"))
 
     client._request = fake_request
     return client
@@ -76,7 +75,7 @@ async def test_calendar_event_type_8_is_a_day_off():
     client = api.VklassClient(FakeSession(), "test-user", "test-pass")
 
     async def fake_request(method, url, **kw):
-        return SimpleNamespace(json=lambda: payload, text="", status_code=200)
+        return FakeResp(status=200, text=json.dumps(payload))
 
     client._request = fake_request
     events = await client.get_calendar(111111)

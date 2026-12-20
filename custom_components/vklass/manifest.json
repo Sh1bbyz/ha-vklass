@@ -12,6 +12,8 @@
   "documentation": "https://github.com/fatuuse/ha-vklass",
   "iot_class": "cloud_polling",
   "issue_tracker": "https://github.com/fatuuse/ha-vklass/issues",
-  "requirements": [],
-  "version": "0.4.7"
+  "requirements": [
+    "beautifulsoup4>=4.12"
+  ],
+  "version": "0.4.8"
 }

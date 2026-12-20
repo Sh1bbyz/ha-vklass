@@ -21,6 +21,9 @@ class FakeResp:
         self._text = text
         self.headers = headers or {}
 
+    async def read(self) -> bytes:
+        return self._text.encode()
+
     async def text(self) -> str:
         return self._text
 

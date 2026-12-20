@@ -25,7 +25,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          pip install "PyYAML>=6.0.2" pytest pytest-cov ruff
+          pip install "PyYAML>=6.0.2" "beautifulsoup4>=4.12" pytest pytest-cov ruff
 
           if [ -f requirements.txt ]; then
             pip install -r requirements.txt

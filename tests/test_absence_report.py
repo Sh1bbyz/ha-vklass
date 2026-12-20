@@ -9,7 +9,6 @@ import pathlib
 import sys
 import types
 from datetime import datetime
-from types import SimpleNamespace
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PKG = "vklass_under_test_absence"
@@ -20,7 +19,7 @@ sys.modules[PKG] = _pkg
 api = importlib.import_module(f"{PKG}.api")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _fakeaio import FakeSession, run_tests
+from _fakeaio import FakeResp, FakeSession, run_tests
 
 CHILD_A = 111111
 NOW = datetime(2026, 11, 9, 10, 0)
@@ -57,8 +56,8 @@ class Fake:
     async def __call__(self, method, url, **kw):
         if method == "POST":
             self.posts.append(kw.get("data", {}))
-            return SimpleNamespace(text="", status_code=200)
-        return SimpleNamespace(text=self.gets.pop(0), status_code=200)
+            return FakeResp(status=200, text="")
+        return FakeResp(status=200, text=self.gets.pop(0))
 
 
 def _client(fake: Fake):

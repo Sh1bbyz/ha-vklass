@@ -14,7 +14,6 @@ import pathlib
 import sys
 import types
 from datetime import date, datetime, timedelta
-from types import SimpleNamespace
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PKG = "vklass_under_test"
@@ -26,7 +25,7 @@ api = importlib.import_module(f"{PKG}.api")
 summaries = importlib.import_module(f"{PKG}.summaries")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _fakeaio import FakeSession, run_tests
+from _fakeaio import FakeResp, FakeSession, run_tests
 
 CHILD_A = 111111  # "Test Child A"
 CHILD_B = 222222  # "Test Child B"
@@ -38,7 +37,7 @@ def _fake_client(page: str) -> api.VklassClient:
     client = api.VklassClient(FakeSession(), "user", "pass")
 
     async def fake_request(method, url, **kw):
-        return SimpleNamespace(text=page, status_code=200)
+        return FakeResp(status=200, text=page)
 
     client._request = fake_request
     return client
@@ -348,7 +347,7 @@ async def test_calendar_request_uses_requested_window_and_categories():
                 "allDay": False,
             }
         ]
-        return SimpleNamespace(json=lambda: payload, text="", status_code=200)
+        return FakeResp(status=200, text=json.dumps(payload))
 
     client = api.VklassClient(FakeSession(), "user", "pass")
     client._request = fake
@@ -365,20 +364,21 @@ async def test_category_falls_back_to_event_type():
     client = api.VklassClient(FakeSession(), "user", "pass")
 
     async def fake(method, url, **kw):
-        return SimpleNamespace(
-            json=lambda: [
-                {
-                    "title": "Test Plan",
-                    "start": "2026-11-09 00:00",
-                    "end": None,
-                    "eventType": 16,
-                    "className": "",
-                    "cancelled": False,
-                    "allDay": True,
-                }
-            ],
-            text="",
-            status_code=200,
+        return FakeResp(
+            status=200,
+            text=json.dumps(
+                [
+                    {
+                        "title": "Test Plan",
+                        "start": "2026-11-09 00:00",
+                        "end": None,
+                        "eventType": 16,
+                        "className": "",
+                        "cancelled": False,
+                        "allDay": True,
+                    }
+                ]
+            ),
         )
 
     client._request = fake

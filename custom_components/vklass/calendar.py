@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, time, timedelta
-from typing import Any
 
 from homeassistant.components.calendar import CalendarEntity, CalendarEvent
 from homeassistant.core import HomeAssistant
@@ -18,20 +17,17 @@ from .const import (
 )
 from .coordinator import VklassCoordinator
 from .entity import VklassChildEntity, async_add_child_entities
-from .models import ChildData
+from .models import CalendarItem, ChildData
 from .summaries import is_multiday_all_day
 
 # Entities only read coordinator data
 PARALLEL_UPDATES = 0
 
 
-def _to_calendar_event(event: dict[str, Any]) -> CalendarEvent:
+def _to_calendar_event(event: CalendarItem) -> CalendarEvent:
     start = datetime.fromisoformat(event["start"])
-    end = (
-        datetime.fromisoformat(event["end"])
-        if event.get("end")
-        else start + timedelta(hours=1)
-    )
+    raw_end = event.get("end")
+    end = datetime.fromisoformat(raw_end) if raw_end else start + timedelta(hours=1)
 
     if event.get("all_day"):
         # Home Assistant expects an exclusive end date for all-day events
@@ -68,7 +64,7 @@ class VklassChildCalendar(VklassChildEntity, CalendarEntity):
             self._entry.options.get(OPTION_CALENDAR_CATEGORIES, CALENDAR_CATEGORIES)
         )
 
-    def _hidden(self, event: dict[str, Any]) -> bool:
+    def _hidden(self, event: CalendarItem) -> bool:
         return bool(
             self._entry.options.get(OPTION_HIDE_MULTIDAY_ALLDAY, False)
         ) and is_multiday_all_day(event)

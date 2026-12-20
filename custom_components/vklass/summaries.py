@@ -6,9 +6,9 @@ No Home Assistant imports here, so these functions can be tested without Home As
 from __future__ import annotations
 
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Sequence
 from datetime import date, datetime, time, timedelta
-from typing import Any, Final
+from typing import Any, Final, cast
 
 from .const import (
     IDROTT_CATEGORY,
@@ -20,21 +20,30 @@ from .const import (
     PRESENCE_START,
     SESSION_SEPARATOR,
 )
-from .models import ChildData, NewsSummary
+from .models import (
+    AbsenceReport,
+    CalendarItem,
+    CareChild,
+    CareDay,
+    ChildData,
+    Course,
+    Courses,
+    Grades,
+    Holiday,
+    NewsItem,
+    NewsSummary,
+)
 
 
-def _span(event: dict[str, Any]) -> tuple[datetime, datetime]:
+def _span(event: CalendarItem) -> tuple[datetime, datetime]:
     start = datetime.fromisoformat(event["start"])
-    end = (
-        datetime.fromisoformat(event["end"])
-        if event.get("end")
-        else start + timedelta(hours=1)
-    )
+    raw_end = event.get("end")
+    end = datetime.fromisoformat(raw_end) if raw_end else start + timedelta(hours=1)
     return start, end
 
 
 def _lesson_block(
-    lessons: list[dict[str, Any]], now: datetime
+    lessons: Sequence[CalendarItem], now: datetime
 ) -> dict[str, Any] | None:
     """The next lesson, plus every lesson that overlaps it. Titles are joined with SESSION_SEPARATOR."""
     upcoming = [(event, *_span(event)) for event in lessons if _span(event)[1] > now]
@@ -67,7 +76,7 @@ def _lesson_block(
     }
 
 
-def summarize_calendar(events: list[dict[str, Any]], now: datetime) -> dict[str, Any]:
+def summarize_calendar(events: Sequence[CalendarItem], now: datetime) -> dict[str, Any]:
     """Idrott today/tomorrow (idrott lessons only) and the next lesson block.
 
     Lessons are categories in LESSON_CATEGORIES, which includes calendar events (type 4).
@@ -99,7 +108,7 @@ def summarize_calendar(events: list[dict[str, Any]], now: datetime) -> dict[str,
     }
 
 
-def _care_state(entry: dict[str, Any] | None) -> dict[str, Any]:
+def _care_state(entry: CareDay | None) -> dict[str, Any]:
     """Turn one care schedule day into a state string plus details."""
     if entry is None:
         return {"state": "Unknown"}
@@ -135,9 +144,7 @@ def shown_week_monday(today: date) -> date:
     return monday
 
 
-def current_week(
-    schedule: dict[str, dict[str, Any]], today: date
-) -> list[dict[str, Any]]:
+def current_week(schedule: Mapping[str, CareDay], today: date) -> list[dict[str, Any]]:
     """Monday to Friday of the week shown.
 
     The school week ends on Friday. From Saturday on, the week shown is the coming one,
@@ -157,11 +164,11 @@ def current_week(
     return week
 
 
-def summarize_care(care: dict[str, Any], today: date) -> dict[str, Any]:
+def summarize_care(care: CareChild | None, today: date) -> dict[str, Any]:
     """Derive today/tomorrow care times and pending holiday confirmations."""
-    schedule: dict[str, dict[str, Any]] = care.get("schedule", {})
+    schedule: Mapping[str, CareDay] = care["schedule"] if care else {}
     tomorrow = today + timedelta(days=1)
-    holidays: list[dict[str, Any]] = care.get("holidays", [])
+    holidays: list[Holiday] = care["holidays"] if care else []
 
     return {
         "care_today": _care_state(schedule.get(today.isoformat())),
@@ -176,11 +183,14 @@ def summarize_care(care: dict[str, Any], today: date) -> dict[str, Any]:
     }
 
 
-def summarize_grades(grades: dict[str, Any]) -> dict[str, Any]:
-    """Pick the latest term with real grades. Grades in parentheses are from an earlier term."""
-    terms: list[str] = grades.get("terms", [])
-    subjects: dict[str, dict[str, str]] = grades.get("subjects", {})
-    merit: dict[str, float] = grades.get("merit", {})
+def summarize_grades(grades: Grades | None) -> dict[str, Any]:
+    """Pick the latest term with real grades. Grades in parentheses are from an earlier term.
+
+    None means the grades could not be read.
+    """
+    terms: list[str] = grades["terms"] if grades else []
+    subjects: dict[str, dict[str, str]] = grades["subjects"] if grades else {}
+    merit: dict[str, float] = grades["merit"] if grades else {}
 
     latest = None
     for term in terms:
@@ -212,9 +222,9 @@ def summarize_grades(grades: dict[str, Any]) -> dict[str, Any]:
     }
 
 
-def summarize_courses(courses: dict[str, Any]) -> dict[str, Any]:
-    """Count active courses and average attendance. Empty input means no data, not zero."""
-    items: list[dict[str, Any]] = courses.get("courses", [])
+def summarize_courses(courses: Courses | None) -> dict[str, Any]:
+    """Count active courses and average attendance. None or no courses means no data, not zero."""
+    items: list[Course] = courses["courses"] if courses else []
     if not items:
         return {"courses": [], "courses_active": None, "courses_attendance": None}
 
@@ -231,7 +241,7 @@ def summarize_courses(courses: dict[str, Any]) -> dict[str, Any]:
 
 
 def summarize_absences(
-    absences: dict[int, list[dict[str, Any]]] | None,
+    absences: Mapping[int, Sequence[AbsenceReport]] | None,
     student_id: int | None,
     now: datetime,
 ) -> dict[str, Any]:
@@ -256,12 +266,13 @@ def summarize_absences(
     }
 
 
-def is_multiday_all_day(event: dict[str, Any]) -> bool:
+def is_multiday_all_day(event: CalendarItem) -> bool:
     """True for all-day events that span more than one day, such as a whole term or a plan."""
-    if not event.get("all_day") or not event.get("end"):
+    raw_end = event.get("end")
+    if not event.get("all_day") or not raw_end:
         return False
     start = datetime.fromisoformat(event["start"])
-    end = datetime.fromisoformat(event["end"])
+    end = datetime.fromisoformat(raw_end)
     return end - start > timedelta(days=1)
 
 
@@ -392,7 +403,7 @@ NEWS_INTRO_LIMIT: Final = 200
 NEWS_LATEST_TEXT_LIMIT: Final = 4000
 
 
-def summarize_news(news: list[dict[str, Any]]) -> NewsSummary:
+def summarize_news(news: Sequence[NewsItem]) -> NewsSummary:
     """Value and attributes for the news sensor.
 
     `articles` lists the 10 newest articles with a short intro and no body text. `latest_text` is the body
@@ -401,8 +412,10 @@ def summarize_news(news: list[dict[str, Any]]) -> NewsSummary:
     newest_first = sorted(news, key=lambda a: a.get("publish_date") or "", reverse=True)
     articles = []
     for article in newest_first[:NEWS_ARTICLE_LIMIT]:
-        entry = {k: v for k, v in article.items() if k != "text"}
-        intro = entry.get("intro") or ""
+        entry: dict[str, Any] = {
+            k: v for k, v in cast(Mapping[str, Any], article).items() if k != "text"
+        }
+        intro = article.get("intro") or ""
         if len(intro) > NEWS_INTRO_LIMIT:
             entry["intro"] = intro[:NEWS_INTRO_LIMIT] + "\u2026"
         articles.append(entry)
@@ -415,20 +428,20 @@ def summarize_news(news: list[dict[str, Any]]) -> NewsSummary:
 IDROTT_PATTERN: Final = re.compile(r"\bidh\b|idrott|gympa|\bidr\b")
 
 
-def is_idrott(event: dict[str, Any]) -> bool:
+def is_idrott(event: CalendarItem) -> bool:
     """An idrott lesson: code IDH, or a title that says idrott, gympa or idr. Vklass uses short codes like IDH."""
     text = f"{event.get('title') or ''} {event.get('code') or ''}".lower()
     return bool(IDROTT_PATTERN.search(text))
 
 
 def next_calendar_event(
-    events: list[dict[str, Any]],
+    events: Sequence[CalendarItem],
     now: datetime,
     allowed_categories: set[str],
     hide_multiday_all_day: bool,
-) -> dict[str, Any] | None:
+) -> CalendarItem | None:
     """The earliest event that has not ended yet, among the ones the user allows."""
-    best: dict[str, Any] | None = None
+    best: CalendarItem | None = None
     for raw in events:
         if raw["category"] not in allowed_categories or raw["cancelled"]:
             continue
@@ -444,7 +457,7 @@ def care_today(children: dict[str, ChildData], today: date) -> bool | None:
     """Whether any child has care today. None when no care schedule is known at all."""
     known = False
     for child in children.values():
-        schedule = (child.care_raw or {}).get("schedule") or {}
+        schedule = child.care_raw["schedule"] if child.care_raw else {}
         if not schedule:
             continue
         known = True

@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Mapping
 from dataclasses import dataclass, field, fields
 from enum import StrEnum
-from typing import Any
+from typing import Any, NotRequired, TypedDict
 
 
 class AbsenceReportResult(StrEnum):
@@ -13,6 +13,118 @@ class AbsenceReportResult(StrEnum):
 
     REPORTED = "reported"
     ALREADY_ABSENT = "already_absent"
+
+
+# Shapes of the data the API client returns. TypedDicts, not dataclasses: the same data goes
+# out unchanged as entity attributes, which Home Assistant needs as plain dicts.
+
+
+class RawChild(TypedDict):
+    """A child from the welcome page."""
+
+    name: str
+    id: int
+    school_id: int | None
+    caretime: str | None
+    check: str | None
+    food: dict[str, list[str]]
+    # Set by the config flow when it looks up the child's schools
+    school_candidates: NotRequired[list[int]]
+
+
+class CalendarItem(TypedDict):
+    """A calendar event as the API client returns it. Not Home Assistant's CalendarEvent."""
+
+    title: str | None
+    code: str
+    start: str
+    end: str | None
+    event_type: int | None
+    class_name: str
+    category: str
+    location: str | None
+    cancelled: bool
+    all_day: bool
+
+
+class NewsFile(TypedDict):
+    name: str
+    url: str
+
+
+class NewsItem(TypedDict):
+    id: int | None
+    url: str | None
+    title: str | None
+    publish_date: str | None
+    author: str | None
+    intro: str | None
+    text: str
+    tags: list[str] | None
+    files: list[NewsFile]
+    children: list[str | None]
+
+
+class Holiday(TypedDict):
+    name: str | None
+    start: str | None
+    end: str | None
+    confirm_by: str | None
+    confirmed: bool
+
+
+class CareDay(TypedDict):
+    start: str | None
+    end: str | None
+    on_leave: bool
+    closed: bool
+    message: str | None
+
+
+class CareChild(TypedDict):
+    """One child's care schedule: holidays to confirm and days by ISO date."""
+
+    holidays: list[Holiday]
+    schedule: dict[str, CareDay]
+
+
+class Grades(TypedDict):
+    terms: list[str]
+    subjects: dict[str, dict[str, str]]
+    merit: dict[str, float]
+
+
+class Course(TypedDict):
+    subject: str | None
+    active: bool
+    judgement: str | None
+    judgement_date: str | None
+    judgement_author: str | None
+    published: bool
+    attendance_percent: float | None
+    criteria_achieved: int | None
+    criteria_total: int | None
+
+
+class Courses(TypedDict):
+    courses: list[Course]
+    school_id: int | None
+
+
+class AbsenceReport(TypedDict):
+    id: int | None
+    start: str
+    end: str
+    type: str | None
+    created: str | None
+    created_by: str | None
+
+
+class Scoreboard(TypedDict, total=False):
+    """Unread counters. Vklass may add keys, so none are required."""
+
+    messages: int
+    notifications: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -48,11 +160,11 @@ class ChildData:
     food: dict[str, list[str]] = field(default_factory=dict)
     school_candidates: list[int] = field(default_factory=list)
     # Raw data from other pages
-    calendar_events: list[dict[str, Any]] = field(default_factory=list)
-    care_raw: dict[str, Any] = field(default_factory=dict)
-    absence_reports: list[dict[str, Any]] | None = None
+    calendar_events: list[CalendarItem] = field(default_factory=list)
+    care_raw: CareChild | None = None
+    absence_reports: list[AbsenceReport] | None = None
     # Derived from the calendar
-    next_calendar_event: dict[str, Any] | None = None
+    next_calendar_event: CalendarItem | None = None
     idrott_today: bool = False
     idrott_tomorrow: bool = False
     next_event: dict[str, Any] | None = None
@@ -61,14 +173,14 @@ class ChildData:
     care_tomorrow: dict[str, Any] = field(default_factory=dict)
     care_week: list[dict[str, Any]] = field(default_factory=list)
     care_schedule: list[dict[str, Any]] = field(default_factory=list)
-    holidays: list[dict[str, Any]] = field(default_factory=list)
-    pending_holidays: list[dict[str, Any]] = field(default_factory=list)
+    holidays: list[Holiday] = field(default_factory=list)
+    pending_holidays: list[Holiday] = field(default_factory=list)
     # Derived from the menu
     menu_state: str | None = None
     menu_date: str | None = None
     menu_days: list[dict[str, Any]] = field(default_factory=list)
     # Derived from absence reports
-    absences: list[dict[str, Any]] | None = None
+    absences: list[AbsenceReport] | None = None
     absences_upcoming: int | None = None
     absent_now: bool | None = None
     # Grades and courses
@@ -78,7 +190,7 @@ class ChildData:
     merit_term: str | None = None
     merit_value: float | None = None
     merit_history: dict[str, float] = field(default_factory=dict)
-    courses: list[dict[str, Any]] = field(default_factory=list)
+    courses: list[Course] = field(default_factory=list)
     courses_active: int | None = None
     courses_attendance: float | None = None
 
@@ -105,6 +217,6 @@ class VklassData:
     """Everything one refresh fetches. The coordinator's `data`."""
 
     children: dict[str, ChildData]
-    news: list[dict[str, Any]]
+    news: list[NewsItem]
     news_summary: NewsSummary
-    scoreboard: dict[str, Any]
+    scoreboard: Scoreboard

@@ -4,11 +4,11 @@ Invented data only."""
 from __future__ import annotations
 
 import importlib
+import json
 import pathlib
 import sys
 import types
 from datetime import date
-from types import SimpleNamespace
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 PKG = "vklass_under_test_set_care"
@@ -19,7 +19,7 @@ sys.modules[PKG] = _pkg
 api = importlib.import_module(f"{PKG}.api")
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
-from _fakeaio import FakeSession, run_tests
+from _fakeaio import FakeResp, FakeSession, run_tests
 
 PAGE = '<form><input name="__RequestVerificationToken" type="hidden" value="TEST-TOKEN" /></form>'
 
@@ -31,8 +31,8 @@ def _client(post_json):
     async def fake_request(method, url, **kwargs):
         calls.append((method, url, kwargs))
         if method == "GET":
-            return SimpleNamespace(text=PAGE, status_code=200)
-        return SimpleNamespace(status_code=200, text="", json=lambda: post_json)
+            return FakeResp(status=200, text=PAGE)
+        return FakeResp(status=200, text=json.dumps(post_json))
 
     async def no_login():
         return None

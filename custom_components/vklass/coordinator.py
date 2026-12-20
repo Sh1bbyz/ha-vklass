@@ -28,7 +28,12 @@ from homeassistant.helpers.event import (
 )
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
-from .api import VklassAuthError, VklassConnectionError, client_for_data
+from .api import (
+    VklassAuthError,
+    VklassConnectionError,
+    VklassNotAvailableError,
+    client_for_data,
+)
 from .const import (
     CALENDAR_CATEGORIES,
     CARE_ISSUE_AFTER,
@@ -50,7 +55,14 @@ from .const import (
     STALE_DEVICE_REFRESHES,
     WEEKEND_LIGHT_REFRESH_HOUR,
 )
-from .models import AbsenceReportResult, ChildData, VklassData
+from .models import (
+    AbsenceReport,
+    AbsenceReportResult,
+    CalendarItem,
+    CareChild,
+    ChildData,
+    VklassData,
+)
 from .summaries import (
     care_today,
     is_presence_window,
@@ -80,7 +92,7 @@ def _recompute(
             child.calendar_events or [], now, allowed, hide_multiday
         )
         child.apply(summarize_calendar(child.calendar_events or [], now))
-        child.apply(summarize_care(child.care_raw or {}, now.date()))
+        child.apply(summarize_care(child.care_raw, now.date()))
         child.apply(summarize_menu(child.food or {}, now))
         reports = child.absence_reports
         if reports is None:
@@ -112,7 +124,10 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         # one another and from any other integration using the shared HA session.
         session = async_create_clientsession(hass)
         self.client = client_for_data(
-            session, entry.data, on_cookie_update=self._on_cookie_update
+            session,
+            entry.data,
+            on_cookie_update=self._on_cookie_update,
+            executor=hass.async_add_executor_job,
         )
         # Options as they were when this coordinator was built. Used to tell option changes from data changes.
         self.applied_options = dict(entry.options)
@@ -127,6 +142,9 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         self._issue_id = f"session_expired_{entry.entry_id}"
         self._expired_logged = False
         self._failing_sources: set[str] = set()
+        # False when the care schedule is closed to this account (no child has care).
+        # Checked again at each full refresh.
+        self._care_available: bool | None = None
         # Full refreshes in a row that a child has been missing, by device identifier
         self._missing_refreshes: dict[str, int] = {}
         self._care_issue_id = f"care_schedule_unreadable_{entry.entry_id}"
@@ -404,7 +422,7 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
 
     async def async_get_calendar_events(
         self, student_id: int, start: datetime, end: datetime
-    ) -> list[dict[str, Any]]:
+    ) -> list[CalendarItem]:
         """Fetch calendar events for one child in a date range."""
         return await self.client.get_calendar(student_id, start, end)
 
@@ -515,20 +533,32 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
 
         # A broken care page should not take calendar and news down with it.
         care_error: str | None = None
+        care: dict[int, CareChild]
         try:
             care = await self.client.get_care_schedule()
+            self._care_available = True
             self._failing_sources.discard("care")
             self._care_ok()
+        except VklassNotAvailableError:
+            if self._care_available is not False:
+                _LOGGER.debug(
+                    "No care schedule for this account: care entities stay empty"
+                )
+            self._care_available = False
+            self._failing_sources.discard("care")
+            self._care_ok()
+            care = {}
         except VklassConnectionError as err:
             self._log_source_failure("care", "care schedule", err)
             self._care_failed(datetime.now())
             care = {}
             care_error = str(err)
-        await self._async_ensure_shown_week(care)
+        if self._care_available:
+            await self._async_ensure_shown_week(care)
 
         try:
             absences: (
-                dict[int, list[dict[str, Any]]] | None
+                dict[int, list[AbsenceReport]] | None
             ) = await self.client.get_absences()
             self._failing_sources.discard("absences")
         except VklassConnectionError as err:
@@ -537,11 +567,11 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
 
         now = datetime.now()
         for key, child in children.items():
-            events: list[dict[str, Any]] = []
+            events: list[CalendarItem] = []
             if child.id is not None:
                 events = await self.client.get_calendar(child.id)
             child.calendar_events = events
-            child.care_raw = care.get(child.id, {}) if child.id is not None else {}
+            child.care_raw = care.get(child.id) if child.id is not None else None
             if absences is None:
                 child.absence_reports = None
             else:
@@ -590,9 +620,16 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         """Attendance (welcome page) and care times (care schedule)."""
         await self.client.ensure_login()
         fresh = await self.client.get_children(self._known_children())
-        care = await self.client.get_care_schedule()
-        self._care_ok()
-        await self._async_ensure_shown_week(care)
+        care: dict[int, CareChild] | None = None
+        if self._care_available is not False:
+            try:
+                care = await self.client.get_care_schedule()
+            except VklassNotAvailableError:
+                self._care_available = False
+            else:
+                self._care_available = True
+                self._care_ok()
+                await self._async_ensure_shown_week(care)
         now = datetime.now()
         for key, child in self.data.children.items():
             new = fresh.get(key)
@@ -600,15 +637,14 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
                 child.caretime = new["caretime"]
                 child.check = new["check"]
                 child.food = new["food"]
-            child.care_raw = care.get(child.id, {}) if child.id is not None else {}
+            if care is not None:
+                child.care_raw = care.get(child.id) if child.id is not None else None
         _recompute(self.data.children, now, self.config_entry.options)
 
-    async def _async_ensure_shown_week(self, care: dict[int, dict[str, Any]]) -> None:
+    async def _async_ensure_shown_week(self, care: dict[int, CareChild]) -> None:
         """The overview page covers about four weeks. If the week shown is not in it, load that week too."""
         monday = shown_week_monday(datetime.now().date())
-        if any(
-            monday.isoformat() in entry.get("schedule", {}) for entry in care.values()
-        ):
+        if any(monday.isoformat() in entry["schedule"] for entry in care.values()):
             return
         try:
             days = await self.client.get_care_days(monday)
@@ -694,12 +730,12 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             )
         except VklassConnectionError as err:
             _LOGGER.debug("No grades for a child: %s", err)
-            data.update(summarize_grades({}))
+            data.update(summarize_grades(None))
         try:
             data.update(
                 summarize_courses(await self.client.get_courses(student_id, school_id))
             )
         except VklassConnectionError as err:
             _LOGGER.debug("No courses for a child: %s", err)
-            data.update(summarize_courses({}))
+            data.update(summarize_courses(None))
         return data

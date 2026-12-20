@@ -1,11 +1,24 @@
-## 0.4.6
+## 0.4.8
 
+- Fix: accounts where no child has care no longer fail setup with "The Vklass session cookie has expired". Vklass answers HTTP 403 on the care schedule for them. That answer now means "no care" and not an expired session: no re-authentication with a cookie, and no new sign-in with a password. The care entities stay empty, no Repairs issue is raised, and presence refreshes read only the welcome page. The care schedule is checked again at each full refresh. A redirect to the sign-in page still counts as an expired session.
+- HTML is parsed with BeautifulSoup (`beautifulsoup4`, new requirement, stdlib `html.parser`) instead of regular expressions. Child cards, account settings, form tokens, the school selector, grade headers and merit values, absences and welcome-page news are found by class names, ids and attributes, so changes in whitespace, line breaks or attribute order no longer break them. JSON inside JavaScript strings is still read with regular expressions. New module `pages.py`.
+- Parsing runs in Home Assistant's executor (`hass.async_add_executor_job`), not in the event loop.
+- Typing: the API client returns typed data (`TypedDict`s in `models.py`): `RawChild`, `CalendarItem`, `NewsItem`, `CareChild`/`CareDay`/`Holiday`, `Grades`, `Courses`/`Course`, `AbsenceReport` and `Scoreboard`. `ChildData`, `VklassData`, the summaries and the config flow use them, so mypy checks keys and value types end to end. The data stays plain dicts at runtime, since it is also shown as entity attributes.
+- The scoreboard keeps only the `messages` and `notifications` counters, and only when they are numbers.
+- Internal: the `_Response` wrapper is gone. The API client works on aiohttp responses directly: the body is read while the connection is open and then taken from the response with `await resp.text()`. No change in behaviour.
+
+## 0.4.7
+
+- The release zip never includes `.ruff_cache`, `.mypy_cache`, `.pytest_cache` or `.pyc` files. `.mypy_cache` is in `.gitignore`.
 - If the welcome page has a child card without an id and no known name, the student ids and full names are read from the account settings page (`/Account/Settings/`), which lists every child also on holidays. A card name matches a full name that starts with it ("Alex" -> "Alex Testsson"). Only ids and names are read from that page, and it is fetched only when needed.
 - Sign-ins are paced: at least 2 minutes between attempts with the same username, and after a refused sign-in 15 minutes, then 30, 60 and at most 120 between attempts. Applies to background sign-ins only, not the setup and reauth forms.
 - A sign-in refused with HTTP 200 within 15 minutes of a successful sign-in with the same username counts as a temporary block, so Home Assistant retries instead of asking for the password again. Vklass refuses quick repeated sign-ins this way, for example when a failed setup is retried after 5 seconds.
 - Fixed: on holidays the welcome page cards have no link with the student id (confirmed with the real holiday page, now a test fixture), so no children were found and every refresh failed. A card without an id is now matched by name to a child seen before (the children's devices, and a list kept in the entry data). The debug log says what a skipped card lacked.
 - `hacs.json`: `"country": "SE"`, since Vklass is only used in Sweden, and `"hide_default_branch": true`, so HACS only offers releases.
 - The hourly check logs "Hourly check done: unread messages, notifications and N news articles updated" instead of Home Assistant's "Manually updated vklass data".
+
+## 0.4.6
+
 - Typing: `VklassConfigEntry` is defined in `coordinator.py`, and the coordinator's `config_entry` is never `None`. The absence button and the calendar handle a child without an id. Fixes the `mypy --strict` errors against Home Assistant.
 - Attendance and care times are checked 07:00–08:30 and 15:30–17:00 on weekdays (was 07:00–09:30 and 15:00–17:00).
 - Messages and news are checked once a day on weekends, at 12:00. The full refreshes at 07 and 17 also fetch them.

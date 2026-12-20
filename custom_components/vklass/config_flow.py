@@ -51,6 +51,7 @@ from .const import (
     OPTION_HIDE_MULTIDAY_ALLDAY,
     OPTION_SCHOOL_IDS,
 )
+from .models import RawChild
 
 PASSWORD_SELECTOR = TextSelector(TextSelectorConfig(type=TextSelectorType.PASSWORD))
 
@@ -83,7 +84,7 @@ REAUTH_PASSWORD_SCHEMA = vol.Schema(
 )
 
 
-async def _prepare_children(client: VklassClient) -> dict[str, dict[str, Any]]:
+async def _prepare_children(client: VklassClient) -> dict[str, RawChild]:
     """Children on the account, with school ids found, as the settings form needs them."""
     children = await client.get_children()
     for child in children.values():
@@ -99,9 +100,7 @@ async def _prepare_children(client: VklassClient) -> dict[str, dict[str, Any]]:
     return children
 
 
-async def _children_for_password(
-    username: str, password: str
-) -> dict[str, dict[str, Any]]:
+async def _children_for_password(username: str, password: str) -> dict[str, RawChild]:
     # A short-lived session, just for this one validation call.
     async with aiohttp.ClientSession() as session:
         client = VklassClient(session, username, password, paced=False)
@@ -109,7 +108,7 @@ async def _children_for_password(
         return await _prepare_children(client)
 
 
-async def _children_for_cookie(cookie: str) -> dict[str, dict[str, Any]]:
+async def _children_for_cookie(cookie: str) -> dict[str, RawChild]:
     """Raises if the cookie is not valid."""
     async with aiohttp.ClientSession() as session:
         return await _prepare_children(VklassClient(session, cookie=cookie))
@@ -121,11 +120,11 @@ async def _validate_password(username: str, password: str) -> None:
 
 
 def child_fields(
-    children: dict[str, dict[str, Any]],
-) -> list[tuple[str, dict[str, Any]]]:
+    children: dict[str, RawChild],
+) -> list[tuple[str, RawChild]]:
     """One form field per child, labelled with the child's name. Duplicate names get a number."""
     counts: dict[str, int] = {}
-    fields: list[tuple[str, dict[str, Any]]] = []
+    fields: list[tuple[str, RawChild]] = []
     for child in children.values():
         if child["id"] is None:
             continue
@@ -143,7 +142,7 @@ def _entry_title(data: dict[str, Any]) -> str:
 
 
 def settings_schema(
-    children: dict[str, dict[str, Any]], current: dict[str, Any]
+    children: dict[str, RawChild], current: dict[str, Any]
 ) -> vol.Schema:
     """The settings form, used during setup and under Configure."""
     current_ids: dict[str, int] = current.get(OPTION_SCHOOL_IDS, {})
@@ -186,7 +185,7 @@ def settings_schema(
 
 
 def settings_from_input(
-    children: dict[str, dict[str, Any]], user_input: dict[str, Any]
+    children: dict[str, RawChild], user_input: dict[str, Any]
 ) -> dict[str, Any]:
     """Turn submitted settings into config entry options."""
     school_ids: dict[str, int] = {}
@@ -210,7 +209,7 @@ class VklassConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg, unu
 
     def __init__(self) -> None:
         self._data: dict[str, Any] = {}
-        self._children: dict[str, dict[str, Any]] = {}
+        self._children: dict[str, RawChild] = {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -344,7 +343,7 @@ class VklassConfigFlow(ConfigFlow, domain=DOMAIN):  # type: ignore[call-arg, unu
 class VklassOptionsFlow(OptionsFlow):
     """The same settings as during setup, changed later under Configure."""
 
-    def _children(self) -> dict[str, dict[str, Any]]:
+    def _children(self) -> dict[str, RawChild]:
         """Children of the loaded integration. Empty if setup failed, so the flow still opens."""
         runtime = getattr(self.config_entry, "runtime_data", None)
         if runtime is None or not runtime.data:
@@ -355,9 +354,14 @@ class VklassOptionsFlow(OptionsFlow):
                 "id": child.id,
                 "name": child.name,
                 "school_id": child.school_id,
+                "caretime": child.caretime,
+                "check": child.check,
+                "food": child.food,
                 "school_candidates": list(child.school_candidates),
             }
             for key, child in runtime.data.children.items()
+            # Children always have an id here. The check keeps the type exact.
+            if child.id is not None
         }
 
     async def async_step_init(
