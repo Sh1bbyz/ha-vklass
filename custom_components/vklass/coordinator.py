@@ -37,6 +37,7 @@ from .api import (
 from .const import (
     ASSIGNMENT_DAYS,
     ASSIGNMENT_DETAILS_MAX,
+    ASSIGNMENT_TEST_LOOKBACK_DAYS,
     CALENDAR_CATEGORIES,
     CALENDAR_DAYS,
     CARE_ISSUE_AFTER,
@@ -103,7 +104,12 @@ def _recompute(
             child.calendar_events or [], now, allowed, hide_multiday
         )
         child.apply(summarize_calendar(child.calendar_events or [], now))
-        child.apply(summarize_assignments(child.assignment_items or [], now))
+        child.apply(
+            summarize_assignments(
+                child.assignment_items or [],
+                now - timedelta(days=ASSIGNMENT_TEST_LOOKBACK_DAYS),
+            )
+        )
         child.apply(summarize_care(child.care_raw, now.date()))
         child.apply(summarize_menu(child.food or {}, now))
         reports = child.absence_reports
@@ -678,7 +684,10 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             .replace(hour=0, minute=0, second=0, microsecond=0)
         )
         try:
-            for offset in range(CALENDAR_DAYS, ASSIGNMENT_DAYS, CALENDAR_DAYS):
+            for offset in [
+                *range(-ASSIGNMENT_TEST_LOOKBACK_DAYS, 0, CALENDAR_DAYS),
+                *range(CALENDAR_DAYS, ASSIGNMENT_DAYS, CALENDAR_DAYS),
+            ]:
                 chunk_start = start + timedelta(days=offset)
                 chunk_end = start + timedelta(
                     days=min(offset + CALENDAR_DAYS, ASSIGNMENT_DAYS)

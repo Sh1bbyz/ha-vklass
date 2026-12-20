@@ -54,6 +54,8 @@ CALENDAR_DAYS: Final = 7
 # Assignments (homework, tests) are listed this many days ahead. Vklass answers at most about
 # four weeks per calendar request, so the window is fetched one CALENDAR_DAYS chunk at a time.
 ASSIGNMENT_DAYS: Final = 14
+# TEMPORARY (live test only): also fetch and show assignments this many days back
+ASSIGNMENT_TEST_LOOKBACK_DAYS: Final = 21
 # At most this many assignment pages are fetched per full refresh, for files and assessment type
 ASSIGNMENT_DETAILS_MAX: Final = 20
 # Descriptions longer than this are cut in the sensor attributes
