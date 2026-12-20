@@ -547,6 +547,10 @@ class VklassClient:
         """
         page = await (await self._request("GET", NEWS_URL)).text()
         articles = _articles_from_news_page(page)
+        _LOGGER.debug(
+            "News diagnostics: news page data %s",
+            "found" if articles is not None else "missing",
+        )
         if articles is None:
             articles = await self._in_executor(
                 _articles_from_welcome,
@@ -557,6 +561,22 @@ class VklassClient:
                     "Could not find news data on the Vklass news page or the welcome page"
                 )
                 return []
+
+        if _LOGGER.isEnabledFor(logging.DEBUG):
+            for raw in articles[:5]:
+                if isinstance(raw, dict):
+                    _LOGGER.debug(
+                        "News diagnostics: article %s fields %s",
+                        raw.get("id"),
+                        {
+                            k: (
+                                len(v)
+                                if isinstance(v, (str, list, dict))
+                                else type(v).__name__
+                            )
+                            for k, v in sorted(raw.items())
+                        },
+                    )
 
         cutoff = (datetime.now() - timedelta(days=days)).date()
         news: list[NewsItem] = []
@@ -570,6 +590,13 @@ class VklassClient:
             news.append(_news_entry(article))
         _LOGGER.debug("News: %d articles in the last %d days", len(news), days)
         return news
+
+    async def debug_article_page(self, article_id: int) -> None:
+        """Diagnostics (fork only): log the structure of an article page, no text."""
+        page = await (
+            await self._request("GET", f"{BASE_URL}/Home/News/{article_id}")
+        ).text()
+        await self._in_executor(_log_page_structure, article_id, page)
 
     async def download_file(self, url: str) -> tuple[bytes, str | None]:
         """Download a news attachment with the signed-in session. Returns (content, content type).
@@ -1244,6 +1271,45 @@ def client_for_data(
     return VklassClient(
         session, data[DATA_USERNAME], data[DATA_PASSWORD], executor=executor
     )
+
+
+def _log_page_structure(article_id: int, page: str) -> None:
+    """Log the elements of a page with the most text: tag, id, classes and text length only."""
+    from bs4 import BeautifulSoup
+
+    doc = BeautifulSoup(page, "html.parser")
+    for element in doc(["script", "style", "nav", "header", "footer"]):
+        element.decompose()
+    rows = []
+    for element in doc.find_all(True):
+        own = len(element.get_text(" ", strip=True))
+        if own >= 40:
+            rows.append(
+                (
+                    own,
+                    element.name,
+                    element.get("id"),
+                    ".".join(element.get("class") or []),
+                    len(list(element.parents)),
+                )
+            )
+    rows.sort(reverse=True)
+    _LOGGER.debug(
+        "News diagnostics: article page %s, %d characters, data blocks %s",
+        article_id,
+        len(page),
+        sorted(set(re.findall(r"([A-Za-z_]+\.bind)", page)))[:20],
+    )
+    for own, name, element_id, classes, depth in rows[:25]:
+        _LOGGER.debug(
+            "News diagnostics: page %s <%s id=%s class=%s depth=%d> text %d",
+            article_id,
+            name,
+            element_id,
+            classes,
+            depth,
+            own,
+        )
 
 
 def _articles_from_news_page(page: str) -> list[dict[str, Any]] | None:

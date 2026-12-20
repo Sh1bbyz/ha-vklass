@@ -187,6 +187,11 @@ class NewsArchive:
         Also used to resend an article.
         """
         text = article.get("text") or article.get("intro") or ""
+        if not article.get("text") and isinstance(article.get("id"), int):
+            try:  # Diagnostics (fork only)
+                await self._client.debug_article_page(article["id"])
+            except Exception:
+                _LOGGER.debug("News diagnostics: article page failed", exc_info=True)
         limit = self.settings.text_length
         if self.settings.download:
             files, failed = await self._async_save_files(article, text)
