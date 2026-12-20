@@ -51,6 +51,15 @@ PRESENCE_AFTERNOON_END: Final = time(17, 0)
 # Recompute time-dependent values from stored data. No network calls.
 RECOMPUTE_INTERVAL: Final = timedelta(hours=1)
 CALENDAR_DAYS: Final = 7
+# Assignments (homework, tests) are listed this many days ahead. Vklass answers at most about
+# four weeks per calendar request, so the window is fetched one CALENDAR_DAYS chunk at a time.
+ASSIGNMENT_DAYS: Final = 14
+# At most this many assignment pages are fetched per full refresh, for files and assessment type
+ASSIGNMENT_DETAILS_MAX: Final = 20
+# Descriptions longer than this are cut in the sensor attributes
+ASSIGNMENT_TEXT_MAX: Final = 2000
+# Fired once per new assignment seen after start-up
+EVENT_NEW_ASSIGNMENT: Final = "vklass_new_assignment"
 REQUEST_TIMEOUT: Final = 20
 # Largest news attachment that is downloaded
 MAX_DOWNLOAD_BYTES: Final = 25_000_000

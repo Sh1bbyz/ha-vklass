@@ -8,7 +8,7 @@ It reads information from your parent account and creates sensors per child in H
 ## What it provides
 
 Per child: care times and a weekly care list, attendance, next lesson, lunch, grades, course judgements,
-upcoming absences, idrott days and a calendar. For the account: news, unread messages and notifications.
+upcoming absences, idrott days, upcoming assignments (homework and tests, with description and files) and a calendar. For the account: news, unread messages and notifications.
 Absences can be reported for today with a button, which is disabled by default.
 
 <img src="Screenshot.png" alt="A child's device in Home Assistant with Vklass sensors" width="300">
@@ -111,13 +111,29 @@ data:
 
 The change goes straight to the school. Check it in Vklass the first time you use it.
 
+## Assignments (homework and tests)
+
+The **Upcoming assignments** sensor counts each child's assignments for the next 14 days. Its
+`assignments` attribute lists them soonest first, with `title`, `start`, `all_day`, `tags` (such as
+`["Läxa", "Matematik"]`), `description` (plain text), `assessment` (the assessment type), `files`
+(`name`, `url`, `extension`, `size`) and `url` (the assignment in Vklass). The calendar shows the same
+description on assignments and calendar events.
+
+Each full refresh reads the calendar for 14 days and opens each assignment's page for its files and
+assessment type (at most 20 pages per refresh). File contents are not downloaded.
+
+When an assignment appears that was not there before, the event `vklass_new_assignment` is fired
+with the child's name (`child`), `student_id` and the same fields as in the attribute. The first refresh
+after a start only records the current assignments, so a restart does not announce them again.
+
 ## Suggested notifications
 
-Three example automations are in `examples/`, ready to copy into Home Assistant:
+Four example automations are in `examples/`, ready to copy into Home Assistant:
 
 - `notify_unread_messages.yaml`: unread messages or notifications, opens Vklass when tapped.
 - `notify_new_news.yaml`: a new news article, opens the article when tapped.
 - `notify_idrott_tomorrow.yaml`: at 19:00, reminds you which children have idrott tomorrow.
+- `notify_new_assignment.yaml`: a new assignment (homework or test), opens it in Vklass when tapped.
 
 Change the notify service in each file to your own. They are examples, not part of the integration.
 See also `examples/automation_news_to_calendar.yaml` for AI proposals of calendar events.

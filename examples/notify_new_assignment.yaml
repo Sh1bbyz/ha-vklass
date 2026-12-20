@@ -1,0 +1,21 @@
+# Sends a notification when a new assignment (homework, a test or another task) appears in Vklass.
+# Tapping the notification opens the assignment in Vklass.
+# Replace notify.mobile_app_your_phone with your notification service.
+alias: Vklass - new assignment
+trigger:
+  - platform: event
+    event_type: vklass_new_assignment
+action:
+  - service: notify.mobile_app_your_phone
+    data:
+      title: "{{ trigger.event.data.child }}: {{ trigger.event.data.title }}"
+      message: >-
+        {{ as_datetime(trigger.event.data.start).strftime('%-d/%-m') }}
+        {%- if trigger.event.data.assessment %} · {{ trigger.event.data.assessment }}{% endif %}
+        {%- if trigger.event.data.files %} · {{ trigger.event.data.files | length }} file(s){% endif %}
+        {%- if trigger.event.data.description %}
+        {{ trigger.event.data.description[:200] }}{% endif %}
+      data:
+        url: "{{ trigger.event.data.url }}"
+        clickAction: "{{ trigger.event.data.url }}"
+mode: queued

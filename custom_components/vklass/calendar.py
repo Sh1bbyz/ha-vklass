@@ -46,7 +46,8 @@ def _to_calendar_event(event: CalendarItem) -> CalendarEvent:
         start=start_value,
         end=end_value,
         location=event.get("location"),
-        description=event.get("category"),
+        # The assignment's or event's own text where there is one, else its category
+        description=event.get("description") or event.get("category"),
     )
 
 

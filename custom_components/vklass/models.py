@@ -45,6 +45,42 @@ class CalendarItem(TypedDict):
     location: str | None
     cancelled: bool
     all_day: bool
+    # Id from the event's detail page link, and the link itself (absolute)
+    id: NotRequired[int | None]
+    url: NotRequired[str | None]
+    # Plain-text description. Set for everything except lessons, where the text is the room code.
+    description: NotRequired[str]
+
+
+class AssignmentFile(TypedDict):
+    """A file or link on an assignment's page."""
+
+    name: str
+    url: str
+    extension: str | None
+    size: int | None
+
+
+class EventDetails(TypedDict):
+    """What an assignment's (or event's) detail page adds to the calendar list."""
+
+    tags: list[str]
+    assessment: str | None
+    files: list[AssignmentFile]
+
+
+class Assignment(TypedDict):
+    """An upcoming assignment: homework, a test or another task, with its details."""
+
+    id: int | None
+    title: str | None
+    start: str
+    all_day: bool
+    tags: list[str]
+    description: str
+    assessment: str | None
+    files: list[AssignmentFile]
+    url: str | None
 
 
 class NewsFile(TypedDict):
@@ -195,6 +231,8 @@ class ChildData:
     school_candidates: list[int] = field(default_factory=list)
     # Raw data from other pages
     calendar_events: list[CalendarItem] = field(default_factory=list)
+    # Assignments in the next ASSIGNMENT_DAYS days, with details, as fetched
+    assignment_items: list[Assignment] = field(default_factory=list)
     care_raw: CareChild | None = None
     absence_reports: list[AbsenceReport] | None = None
     # Derived from the calendar
@@ -202,6 +240,8 @@ class ChildData:
     idrott_today: bool = False
     idrott_tomorrow: bool = False
     next_event: dict[str, Any] | None = None
+    # Derived from assignment_items: those that are not past, soonest first
+    assignments: list[Assignment] = field(default_factory=list)
     # Derived from the care schedule
     care_today: dict[str, Any] = field(default_factory=dict)
     care_tomorrow: dict[str, Any] = field(default_factory=dict)

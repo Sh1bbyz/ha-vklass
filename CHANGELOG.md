@@ -1,3 +1,12 @@
+## Unreleased
+
+- New sensor per child: **Upcoming assignments** (homework, tests and other tasks in the next 14 days). The `assignments` attribute lists them soonest first with title, date, tags, plain-text description, assessment type, files (name, URL, extension, size) and a link to the assignment.
+- Files and assessment type are read from each assignment's page (`/Calendar/Assignment/<id>`), where Vklass keeps them in bound attributes (`files.bind`, `innerhtml.bind`). At most 20 pages per full refresh. A failure there never fails the refresh: the assignment is listed without them, and earlier details are kept.
+- The calendar window beyond the first 7 days is fetched 7 days at a time, since Vklass answers at most about four weeks per request.
+- New event `vklass_new_assignment` when an assignment appears that was not there before. The first refresh after start-up only records the current assignments. Example: `examples/notify_new_assignment.yaml`.
+- Calendar items from the API client have `id`, `url` and `description` (plain text, line breaks kept). For lessons the description is empty, since their text is the room code, which stays in `code`.
+- The calendar entity shows the assignment's or event's description instead of only its category.
+
 ## 0.4.16 (fork Sh1bbyz/ha-vklass)
 
 - Upstream 0.4.8 plus the news feature and the news data fix below (branch `feature/news-attachments`). Diagnostics removed.
