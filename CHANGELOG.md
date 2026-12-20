@@ -1,4 +1,6 @@
-## Unreleased
+## 0.4.16 (fork Sh1bbyz/ha-vklass)
+
+- Upstream 0.4.8 plus the news feature and the news data fix below (branch `feature/news-attachments`). Diagnostics removed.
 
 - Fixed: the news page's data was never read. Vklass puts it as JSON inside a JavaScript string, with the JSON's backslashes doubled (`\\"`, `\\n`), and only `\'` was undone, so reading failed silently and the news fell back to the welcome page, where the article text is always empty and the intro is cut off. Both are now read from the news page.
 - New event `vklass_new_article`, fired once for each new news article, with its whole text (intro and body), its attachments and a `backfill` flag (true on the first run and for articles older than 3 days when first seen). Announced ids are stored, so a restart does not announce them again.
