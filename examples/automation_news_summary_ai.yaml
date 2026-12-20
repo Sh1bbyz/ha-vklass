@@ -1,0 +1,37 @@
+# Summarises each new Vklass news article, including attached PDFs (weekly letters), with an AI Task
+# and sends the summary to your phone. Uses the event vklass_new_article.
+#
+# Before you use it:
+#  - Replace ai_task.your_ai_task with your AI Task entity (an AI integration that reads PDFs, e.g. Anthropic).
+#  - Replace notify.mobile_app_your_phone with your notification service.
+#  - Test it with the action vklass.resend_news_article (resends the newest article).
+alias: Vklass - AI summary of new news
+description: Summarises new Vklass news, attachments included, and sends it as a notification.
+mode: queued
+max: 10
+triggers:
+  - trigger: event
+    event_type: vklass_new_article
+actions:
+  - action: ai_task.generate_data
+    continue_on_error: true
+    target:
+      entity_id: ai_task.your_ai_task
+    data:
+      task_name: vklass_news_summary
+      instructions: >-
+        Summarise this school news article for a parent in at most 5 short lines, in Swedish.
+        Start with what the parent has to do or bring, and any dates. Skip greetings.
+        Children: {{ trigger.event.data.children | join(', ') }}.
+        Title: {{ trigger.event.data.title }}
+        Text: {{ trigger.event.data.text }}
+      attachments: "{{ trigger.event.data.attachments }}"
+    response_variable: summary
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "{{ trigger.event.data.children | join(', ') }}: {{ trigger.event.data.title }}"
+      message: >-
+        {{ summary.data if summary is defined and summary.data else trigger.event.data.text[:300] }}
+      data:
+        url: "{{ trigger.event.data.url }}"
+        clickAction: "{{ trigger.event.data.url }}"

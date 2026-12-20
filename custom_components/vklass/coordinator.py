@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -63,6 +63,7 @@ from .models import (
     ChildData,
     VklassData,
 )
+from .news_archive import NewsArchive
 from .summaries import (
     care_today,
     is_presence_window,
@@ -129,6 +130,8 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             on_cookie_update=self._on_cookie_update,
             executor=hass.async_add_executor_job,
         )
+        # Announces new news articles (event vklass_new_article) and saves their attachments
+        self.news_archive = NewsArchive(hass, entry.entry_id, self.client)
         # Options as they were when this coordinator was built. Used to tell option changes from data changes.
         self.applied_options = dict(entry.options)
         self._discovered: dict[int, list[int]] = {
@@ -386,6 +389,13 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             self._keepalive_unsub()
             self._keepalive_unsub = None
 
+    @callback
+    def _archive_news(self, news: Sequence[Mapping[str, Any]]) -> None:
+        """Announce new articles in the background, so downloads never hold up a refresh."""
+        self.config_entry.async_create_background_task(
+            self.hass, self.news_archive.async_process(news), "vklass news archive"
+        )
+
     async def _async_scheduled_refresh(self, _now: datetime) -> None:
         await self.async_refresh()
 
@@ -408,6 +418,7 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         self.data.scoreboard = scoreboard
         self.data.news = news
         self.data.news_summary = summarize_news(news)
+        self._archive_news(news)
         _LOGGER.debug(
             "Hourly check done: unread messages, notifications and %d news articles updated",
             len(news),
@@ -608,6 +619,7 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
                 _elapsed,
             )
         news = await self.client.get_news()
+        self._archive_news(news)
         return VklassData(
             children=children,
             news=news,

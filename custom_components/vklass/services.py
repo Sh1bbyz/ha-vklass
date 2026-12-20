@@ -31,6 +31,34 @@ SET_CARE_DAY_SCHEMA = vol.Schema(
 )
 
 
+SERVICE_RESEND_NEWS_ARTICLE = "resend_news_article"
+RESEND_NEWS_ARTICLE_SCHEMA = vol.Schema({vol.Optional("article_id"): cv.positive_int})
+
+
+async def _handle_resend_news_article(hass: HomeAssistant, call: ServiceCall) -> None:
+    """Fire vklass_new_article again for one current article (the newest if no id is given).
+
+    For testing an automation without waiting for the school to publish something.
+    """
+    article_id = call.data.get("article_id")
+    for loaded in hass.config_entries.async_entries(DOMAIN):
+        if loaded.state is not ConfigEntryState.LOADED:
+            continue
+        coordinator = loaded.runtime_data
+        news = list(coordinator.data.news or [])
+        if article_id is None:
+            news.sort(key=lambda a: (a.get("publish_date") or "", a.get("id") or 0))
+            match = news[-1] if news else None
+        else:
+            match = next((a for a in news if a.get("id") == article_id), None)
+        if match is not None:
+            await coordinator.news_archive.async_publish(match)
+            return
+    raise HomeAssistantError(
+        translation_domain=DOMAIN, translation_key="news_article_not_found"
+    )
+
+
 async def _handle_set_care_day(hass: HomeAssistant, call: ServiceCall) -> None:
     # Only administrators may change school data. Calls without a user (automations, scripts)
     # are system calls and are allowed.
@@ -73,4 +101,14 @@ def async_register_services(hass: HomeAssistant) -> None:
 
     hass.services.async_register(
         DOMAIN, SERVICE_SET_CARE_DAY, _service_handler, schema=SET_CARE_DAY_SCHEMA
+    )
+
+    async def _resend_handler(call: ServiceCall) -> None:
+        await _handle_resend_news_article(hass, call)
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_RESEND_NEWS_ARTICLE,
+        _resend_handler,
+        schema=RESEND_NEWS_ARTICLE_SCHEMA,
     )

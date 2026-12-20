@@ -42,6 +42,7 @@ from .const import (
     LOGIN_MIN_GAP,
     LOGIN_PAGE,
     LOGIN_SIGNIN,
+    MAX_DOWNLOAD_BYTES,
     NEWS_DAYS,
     NEWS_URL,
     REQUEST_TIMEOUT,
@@ -136,6 +137,13 @@ class VklassNotAvailableError(VklassConnectionError):
 
 class VklassNoChildrenError(VklassConnectionError):
     """The welcome page was read, but no children were found on it. The page may have changed."""
+
+
+def _looks_like_pdf_url(url: str, content_type: str | None) -> bool:
+    """True when the URL or the served type says the file is a PDF."""
+    if content_type and content_type.split(";")[0].strip().lower() == "application/pdf":
+        return True
+    return yarl.URL(url).path.lower().endswith(".pdf")
 
 
 class VklassClient:
@@ -546,6 +554,55 @@ class VklassClient:
             news.append(_news_entry(article))
         _LOGGER.debug("News: %d articles in the last %d days", len(news), NEWS_DAYS)
         return news
+
+    async def download_file(self, url: str) -> tuple[bytes, str | None]:
+        """Download a news attachment with the signed-in session. Returns (content, content type).
+
+        Only https URLs on vklass.se hosts are fetched, so the session cookie is never sent elsewhere.
+        A page instead of a file (a sign-in page after a lost session) is refused rather than saved.
+        """
+        parsed = yarl.URL(url)
+        host = (parsed.host or "").lower()
+        if parsed.scheme != "https" or not (
+            host == "vklass.se" or host.endswith(".vklass.se")
+        ):
+            raise VklassConnectionError(f"Not a Vklass file URL: {host or url}")
+        headers = {"User-Agent": USER_AGENT}
+        async with self._lock:
+            try:
+                async with self._session.get(
+                    url, timeout=self._timeout, headers=headers, allow_redirects=True
+                ) as resp:
+                    if resp.status != 200:
+                        raise VklassConnectionError(
+                            f"{_path(url)} returned HTTP {resp.status}"
+                        )
+                    content_type = resp.headers.get("Content-Type")
+                    if (
+                        content_type
+                        and content_type.split(";")[0].strip() == "text/html"
+                    ):
+                        raise VklassConnectionError(
+                            f"{_path(url)} returned a web page, not a file"
+                        )
+                    # content.read(n) returns only what is buffered, so read to the end in chunks
+                    chunks: list[bytes] = []
+                    size = 0
+                    async for chunk in resp.content.iter_chunked(65536):
+                        size += len(chunk)
+                        if size > MAX_DOWNLOAD_BYTES:
+                            raise VklassConnectionError(
+                                f"{_path(url)} is larger than "
+                                f"{MAX_DOWNLOAD_BYTES // 1_000_000} MB"
+                            )
+                        chunks.append(chunk)
+            except aiohttp.ClientError as err:
+                raise VklassConnectionError(str(err)) from err
+        data = b"".join(chunks)
+        if _looks_like_pdf_url(url, content_type) and not data.startswith(b"%PDF"):
+            raise VklassConnectionError(f"{_path(url)} is not a valid PDF")
+        _LOGGER.debug("Downloaded %s (%d bytes)", _path(url), len(data))
+        return data, content_type
 
     async def get_calendar(
         self,

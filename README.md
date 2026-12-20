@@ -122,6 +122,20 @@ Three example automations are in `examples/`, ready to copy into Home Assistant:
 Change the notify service in each file to your own. They are examples, not part of the integration.
 See also `examples/automation_news_to_calendar.yaml` for AI proposals of calendar events.
 
+## New news as an event (weekly letters with attachments)
+
+Each new news article is announced once as the event `vklass_new_article`. Its attachments (for
+example weekly letters as PDF) are downloaded with the integration's own session to the media folder,
+`media/vklass/<article id>/`, with the full text in `article.txt`. The event has `id`, `title`,
+`url`, `publish_date`, `author`, `children`, `tags`, `text` (at most 8000 characters,
+`text_truncated` says whether it was cut), `files` (name, path, `media_content_id`, `content_type`),
+`files_failed` and `attachments` (ready to pass as `attachments` to `ai_task.generate_data`).
+
+The first time after installing, the articles already there are only recorded, without events. Use
+the action `vklass.resend_news_article` to send the newest article (or one with `article_id`) again
+while testing an automation. `examples/automation_news_summary_ai.yaml` summarises new articles,
+attachments included, with an AI Task and sends the summary as a notification.
+
 ## Removing the integration
 
 1. Go to **Settings → Devices & services**, open **Vklass** and choose **Delete** in the menu.
