@@ -1,0 +1,45 @@
+# Summarises each new Vklass news article, including attached PDFs (weekly letters), with an AI Task
+# and sends the summary to your phone. Uses the event vklass_new_article.
+#
+# Before you use it:
+#  - Turn on "Download news attachments" under Configure, so PDFs are passed to the AI Task.
+#  - Replace ai_task.your_ai_task with your AI Task entity (an AI integration that reads PDFs).
+#  - Replace notify.mobile_app_your_phone with your notification service.
+#  - Test it with the action vklass.resend_news_article (resends the newest article, or one by id).
+alias: Vklass - AI summary of new news
+description: Summarises new Vklass news, attachments included, and sends it as a notification.
+mode: queued
+max: 10
+triggers:
+  - trigger: event
+    event_type: vklass_new_article
+    # Skip articles announced on the first run or after a longer look-back was set
+    event_data:
+      backfill: false
+actions:
+  - action: ai_task.generate_data
+    continue_on_error: true
+    data:
+      entity_id: ai_task.your_ai_task
+      task_name: vklass_news_summary
+      instructions: >-
+        You are reading a message from a school to the parents of a whole class.
+        Summarise it in Swedish, in at most 5 short bullet points.
+        Rules:
+        - Only include what the message actually says. Do not guess or draw conclusions.
+        - The message is for the whole class: do not write as if it were about one child.
+        - Start with what parents must do, bring or report, with the weekday and date as written.
+        - Then important events (sports, trips, tests). Skip greetings and general praise.
+        - If something is unclear in the message, say so briefly instead of interpreting it.
+        Title: {{ trigger.event.data.title }}
+        Text: {{ trigger.event.data.text }}
+      attachments: "{{ trigger.event.data.attachments }}"
+    response_variable: summary
+  - action: notify.mobile_app_your_phone
+    data:
+      title: "{{ trigger.event.data.children | join(', ') }}: {{ trigger.event.data.title }}"
+      message: >-
+        {{ summary.data if summary is defined and summary.data else trigger.event.data.text[:300] }}
+      data:
+        url: "{{ trigger.event.data.url }}"
+        clickAction: "{{ trigger.event.data.url }}"

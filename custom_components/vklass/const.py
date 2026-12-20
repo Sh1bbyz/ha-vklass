@@ -52,9 +52,24 @@ PRESENCE_AFTERNOON_END: Final = time(17, 0)
 RECOMPUTE_INTERVAL: Final = timedelta(hours=1)
 CALENDAR_DAYS: Final = 7
 REQUEST_TIMEOUT: Final = 20
+# Largest news attachment that is downloaded
+MAX_DOWNLOAD_BYTES: Final = 25_000_000
 IDROTT_CODE: Final = "idh"
 LESSON_EVENT_TYPE: Final = 1
 NEWS_DAYS: Final = 3
+# How far back vklass.list_news and vklass.resend_news_article look for older articles
+NEWS_LOOKBACK_DAYS: Final = 60
+
+# News articles: event vklass_new_article and attachment downloads (options)
+OPTION_DOWNLOAD_ATTACHMENTS: Final = "download_attachments"
+OPTION_ATTACHMENT_RETENTION_DAYS: Final = "attachment_retention_days"
+OPTION_NEWS_EVENT_TEXT_LENGTH: Final = "news_event_text_length"
+OPTION_NEWS_LOOKBACK_DAYS: Final = "news_lookback_days"
+DEFAULT_ATTACHMENT_RETENTION_DAYS: Final = 30
+DEFAULT_NEWS_EVENT_TEXT_LENGTH: Final = 2000
+DEFAULT_NEWS_LOOKBACK_DAYS: Final = NEWS_DAYS
+MAX_ATTACHMENT_RETENTION_DAYS: Final = 365
+MAX_NEWS_EVENT_TEXT_LENGTH: Final = 20000
 
 # Options key: {"<student id>": <elementary school id>}
 OPTION_SCHOOL_IDS: Final = "school_ids"

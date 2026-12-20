@@ -109,7 +109,7 @@ class FakeVklassClient:
     async def set_care_day(self, *args: Any) -> None:
         self.calls.append("set_care_day")
 
-    async def get_news(self) -> list[dict[str, Any]]:
+    async def get_news(self, days: int = 3) -> list[dict[str, Any]]:
         self.calls.append("news")
         return []
 
