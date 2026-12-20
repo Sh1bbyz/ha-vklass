@@ -50,6 +50,8 @@ class FakeVklassClient:
             str(STUDENT_A): make_child(STUDENT_A, "Test Child A"),
             str(STUDENT_B): make_child(STUDENT_B, "Test Child B"),
         }
+        # Calendar events by student id. Tests add assignments here.
+        self.events: dict[int, list[dict[str, Any]]] = {}
 
     async def ensure_login(self) -> None:
         self.calls.append("login")
@@ -92,7 +94,22 @@ class FakeVklassClient:
 
     async def get_calendar(self, student_id: int, *args: Any) -> list[dict[str, Any]]:
         self.calls.append("calendar")
-        return []
+        return [dict(e) for e in self.events.get(student_id, [])]
+
+    async def get_event_details(self, url: str) -> dict[str, Any]:
+        self.calls.append("event_details")
+        return {
+            "tags": ["Prov", "Testämne"],
+            "assessment": "Skriftligt",
+            "files": [
+                {
+                    "name": "Test.pdf",
+                    "url": "https://files.vklass.se/test.pdf",
+                    "extension": ".pdf",
+                    "size": 100,
+                }
+            ],
+        }
 
     async def get_grades(self, student_id: int, school_id: int) -> dict[str, Any]:
         self.calls.append("grades")

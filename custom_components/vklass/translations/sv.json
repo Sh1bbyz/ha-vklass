@@ -107,6 +107,9 @@
       "absences_upcoming": {
         "name": "Kommande frånvaro"
       },
+      "assignments": {
+        "name": "Kommande uppgifter"
+      },
       "messages": {
         "name": "Olästa meddelanden"
       },

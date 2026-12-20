@@ -107,6 +107,9 @@
       "absences_upcoming": {
         "name": "Upcoming absences"
       },
+      "assignments": {
+        "name": "Upcoming assignments"
+      },
       "messages": {
         "name": "Unread messages"
       },

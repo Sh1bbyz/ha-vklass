@@ -36,6 +36,7 @@ from .const import (
     DATA_PASSWORD,
     DATA_USERNAME,
     HOME_URL,
+    LESSON_EVENT_TYPE,
     LOGIN_BACKOFF_MAX,
     LOGIN_BACKOFF_START,
     LOGIN_BLOCK_WINDOW,
@@ -51,11 +52,13 @@ from .const import (
 from .models import (
     AbsenceReport,
     AbsenceReportResult,
+    AssignmentFile,
     CalendarItem,
     CareChild,
     CareDay,
     Course,
     Courses,
+    EventDetails,
     Grades,
     Holiday,
     NewsFile,
@@ -72,6 +75,27 @@ _T = TypeVar("_T")
 type Executor = Callable[..., Awaitable[Any]]
 
 TAG_RE = re.compile(r"<[^>]+>")
+# Tags that end a line when HTML is turned into plain text
+_LINE_BREAK_RE = re.compile(r"<br\s*/?>|</(?:p|div|li|h[1-6]|tr)>", re.IGNORECASE)
+_LIST_ITEM_RE = re.compile(r"<li[^>]*>", re.IGNORECASE)
+_BLANK_LINES_RE = re.compile(r"\n\s*\n+")
+# Id of a calendar item, from its detail link such as /Calendar/Assignment/4945392
+_DETAIL_ID_RE = re.compile(r"/Calendar/\w+/(\d+)")
+
+
+def html_to_text(value: str | None) -> str:
+    """Plain text from the small HTML fragments Vklass uses for descriptions. Keeps line breaks."""
+    if not value:
+        return ""
+    text = _LIST_ITEM_RE.sub("- ", value)
+    text = _LINE_BREAK_RE.sub("\n", text)
+    text = (
+        html.unescape(TAG_RE.sub("", text)).replace("\r\n", "\n").replace("\xa0", " ")
+    )
+    lines = [line.strip() for line in text.split("\n")]
+    return _BLANK_LINES_RE.sub("\n\n", "\n".join(lines)).strip()
+
+
 NEWS_RE = re.compile(r"news-feed-model', '(\{.*?\})', '")
 
 
@@ -596,6 +620,9 @@ class VklassClient:
             if start_iso is None:
                 continue
             class_name = raw.get("className") or ""
+            detail = raw.get("detailUrl") or ""
+            match = _DETAIL_ID_RE.search(detail)
+            event_type = raw.get("eventType")
             events.append(
                 {
                     "title": raw.get("title"),
@@ -604,17 +631,44 @@ class VklassClient:
                     ).strip(),
                     "start": start_iso,
                     "end": to_iso(raw.get("end")),
-                    "event_type": raw.get("eventType"),
+                    "event_type": event_type,
                     "class_name": class_name,
                     "category": CATEGORY_BY_CLASS.get(class_name)
-                    or CATEGORY_BY_EVENT_TYPE.get(raw.get("eventType"), "other"),
+                    or CATEGORY_BY_EVENT_TYPE.get(event_type, "other"),
                     "location": raw.get("location") or None,
                     "cancelled": bool(raw.get("cancelled")),
                     "all_day": bool(raw.get("allDay")),
+                    "id": int(match.group(1)) if match else None,
+                    "url": urljoin(BASE_URL + "/", detail) if detail else None,
+                    # For lessons the text is the room code, kept in "code" above
+                    "description": ""
+                    if event_type == LESSON_EVENT_TYPE
+                    else html_to_text(raw.get("text")),
                 }
             )
         _LOGGER.debug("Calendar: %d events in the requested window", len(events))
         return events
+
+    async def get_event_details(self, url: str) -> EventDetails:
+        """Tags, assessment type and files from a calendar item's detail page (an absolute URL)."""
+        if not url.startswith(BASE_URL + "/"):
+            raise VklassConnectionError("Detail link is not on Vklass")
+        page = await (await self._request("GET", url, optional=True)).text()
+        parsed = await self._in_executor(pages.parse_event_detail, page)
+        files: list[AssignmentFile] = [
+            {
+                "name": f["name"],
+                "url": urljoin(BASE_URL + "/", f["url"]),
+                "extension": f["extension"],
+                "size": f["size"],
+            }
+            for f in parsed["files"]
+        ]
+        return {
+            "tags": parsed["tags"],
+            "assessment": parsed["assessment"],
+            "files": files,
+        }
 
     async def get_care_schedule(self) -> dict[int, CareChild]:
         """Return care schedule and holidays per student id."""

@@ -196,3 +196,70 @@ def input_value(page: str, element_id: str) -> str | None:
     """Value of a form input, found by its id."""
     element = soup(page).find("input", id=element_id)
     return _attr(element, "value") if isinstance(element, Tag) else None
+
+
+# The value of a display field is an Aurelia expression such as 'Ingen bedömning' || '-' | removeHTML
+_BOUND_STRING: Final = re.compile(r"^\s*'((?:\\.|[^'\\])*)'")
+_ASSESSMENT_LABEL: Final = re.compile(r"bedömning|assessment", re.IGNORECASE)
+
+
+def _bound_string(expression: str) -> str | None:
+    match = _BOUND_STRING.match(expression)
+    if match is None:
+        return None
+    value = re.sub(r"\\(.)", r"\1", match.group(1)).strip()
+    return value or None
+
+
+def _int_or_none(value: object) -> int | None:
+    return value if isinstance(value, int) and not isinstance(value, bool) else None
+
+
+def parse_event_detail(page: str) -> dict[str, Any]:
+    """Tags, assessment type and files from an assignment's or event's detail page.
+
+    The page is a template that Aurelia fills in the browser. Values are in bound attributes:
+    display fields in innerhtml.bind, files as JSON in files.bind.
+    """
+    document = soup(page)
+    root = document.select_one(".vk-event-detail") or document
+
+    tags_element = root.select_one(".text-tags")
+    tags = [t.strip() for t in _text(tags_element).split(",") if t.strip()]
+
+    assessment: str | None = None
+    for display in root.select(".vk-field"):
+        label = _text(display.select_one(".vk-field__label__text"))
+        if not _ASSESSMENT_LABEL.search(label):
+            continue
+        bound = display.find(True, attrs={"innerhtml.bind": True})
+        if isinstance(bound, Tag):
+            value = _bound_string(_attr(bound, "innerhtml.bind") or "")
+            assessment = None if value in (None, "-") else value
+        break
+
+    files: list[dict[str, Any]] = []
+    for element in root.find_all(True, attrs={"files.bind": True}):
+        try:
+            entries = json.loads(_attr(element, "files.bind") or "")
+        except ValueError:
+            continue
+        if not isinstance(entries, list):
+            continue
+        for entry in entries:
+            if not isinstance(entry, dict) or entry.get("isFolder"):
+                continue
+            url = entry.get("url")
+            if not isinstance(url, str) or not url:
+                continue
+            files.append(
+                {
+                    "name": entry.get("nameWithExtension")
+                    or entry.get("name")
+                    or "Attachment",
+                    "url": url,
+                    "extension": entry.get("extension") or None,
+                    "size": _int_or_none(entry.get("fileSize")),
+                }
+            )
+    return {"tags": tags, "assessment": assessment, "files": files}

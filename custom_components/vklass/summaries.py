@@ -11,6 +11,7 @@ from datetime import date, datetime, time, timedelta
 from typing import Any, Final, cast
 
 from .const import (
+    ASSIGNMENT_TEXT_MAX,
     IDROTT_CATEGORY,
     LESSON_CATEGORIES,
     LESSON_START_RECALC_DELAY,
@@ -22,12 +23,14 @@ from .const import (
 )
 from .models import (
     AbsenceReport,
+    Assignment,
     CalendarItem,
     CareChild,
     CareDay,
     ChildData,
     Course,
     Courses,
+    EventDetails,
     Grades,
     Holiday,
     NewsItem,
@@ -73,6 +76,54 @@ def _lesson_block(
             }
             for e, s, en in group
         ],
+    }
+
+
+def build_assignments(
+    events: Sequence[CalendarItem], details: Mapping[int, EventDetails]
+) -> list[Assignment]:
+    """Assignments from calendar events, with details from their pages where fetched.
+
+    Cancelled assignments are left out. The same assignment in two fetched windows is kept once.
+    """
+    seen: set[int] = set()
+    items: list[Assignment] = []
+    for event in events:
+        if event.get("category") != "assignment" or event.get("cancelled"):
+            continue
+        event_id = event.get("id")
+        if event_id is not None:
+            if event_id in seen:
+                continue
+            seen.add(event_id)
+        extra = details.get(event_id) if event_id is not None else None
+        description = event.get("description") or ""
+        if len(description) > ASSIGNMENT_TEXT_MAX:
+            description = description[:ASSIGNMENT_TEXT_MAX].rstrip() + "…"
+        items.append(
+            {
+                "id": event_id,
+                "title": event.get("title"),
+                "start": event["start"],
+                "all_day": bool(event.get("all_day")),
+                "tags": list(extra["tags"]) if extra else [],
+                "description": description,
+                "assessment": extra["assessment"] if extra else None,
+                "files": list(extra["files"]) if extra else [],
+                "url": event.get("url"),
+            }
+        )
+    items.sort(key=lambda a: a["start"])
+    return items
+
+
+def summarize_assignments(items: Sequence[Assignment], now: datetime) -> dict[str, Any]:
+    """Assignments due today or later, soonest first."""
+    today = now.date()
+    return {
+        "assignments": [
+            a for a in items if datetime.fromisoformat(a["start"]).date() >= today
+        ]
     }
 
 

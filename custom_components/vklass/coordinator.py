@@ -35,13 +35,17 @@ from .api import (
     client_for_data,
 )
 from .const import (
+    ASSIGNMENT_DAYS,
+    ASSIGNMENT_DETAILS_MAX,
     CALENDAR_CATEGORIES,
+    CALENDAR_DAYS,
     CARE_ISSUE_AFTER,
     DATA_CARE_FAILING_SINCE,
     DATA_COOKIE,
     DATA_KNOWN_CHILDREN,
     DATA_SCHOOL_IDS,
     DOMAIN,
+    EVENT_NEW_ASSIGNMENT,
     FULL_REFRESH_HOURS,
     KEEPALIVE_INTERVAL,
     KEEPALIVE_QUIET_END_HOUR,
@@ -58,18 +62,22 @@ from .const import (
 from .models import (
     AbsenceReport,
     AbsenceReportResult,
+    Assignment,
     CalendarItem,
     CareChild,
     ChildData,
+    EventDetails,
     VklassData,
 )
 from .summaries import (
+    build_assignments,
     care_today,
     is_presence_window,
     next_calendar_event,
     next_lesson_boundary,
     shown_week_monday,
     summarize_absences,
+    summarize_assignments,
     summarize_calendar,
     summarize_care,
     summarize_courses,
@@ -92,6 +100,7 @@ def _recompute(
             child.calendar_events or [], now, allowed, hide_multiday
         )
         child.apply(summarize_calendar(child.calendar_events or [], now))
+        child.apply(summarize_assignments(child.assignment_items or [], now))
         child.apply(summarize_care(child.care_raw, now.date()))
         child.apply(summarize_menu(child.food or {}, now))
         reports = child.absence_reports
@@ -156,6 +165,10 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         self._keepalive_unsub: CALLBACK_TYPE | None = None
         # The day of the last weekend light refresh (it runs once a day on weekends)
         self._weekend_refresh_day: date | None = None
+        # Details from assignment pages by assignment id. Kept when a later fetch fails.
+        self._assignment_details: dict[int, EventDetails] = {}
+        # Assignment ids seen so far. None until the first full refresh, which only records them.
+        self._seen_assignments: set[int] | None = None
 
     @callback
     def async_start(self, entry: ConfigEntry) -> None:
@@ -571,6 +584,8 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             if child.id is not None:
                 events = await self.client.get_calendar(child.id)
             child.calendar_events = events
+            if child.id is not None:
+                child.assignment_items = await self._async_assignments(child.id, events)
             child.care_raw = care.get(child.id) if child.id is not None else None
             if absences is None:
                 child.absence_reports = None
@@ -590,6 +605,7 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
                 )
 
         _recompute(children, now, self.config_entry.options)
+        self._announce_new_assignments(children)
 
         try:
             scoreboard = await self.client.get_scoreboard()
@@ -615,6 +631,78 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             news_summary=summarize_news(news),
             scoreboard=scoreboard,
         )
+
+    async def _async_assignments(
+        self, student_id: int, events: list[CalendarItem]
+    ) -> list[Assignment]:
+        """Assignments in the next ASSIGNMENT_DAYS days, with files and assessment type.
+
+        `events` is the first CALENDAR_DAYS of the window, already fetched for the calendar.
+        A failure here never fails the refresh: assignments then come without details.
+        """
+        found = list(events)
+        start = (
+            datetime.now()
+            .astimezone()
+            .replace(hour=0, minute=0, second=0, microsecond=0)
+        )
+        try:
+            for offset in range(CALENDAR_DAYS, ASSIGNMENT_DAYS, CALENDAR_DAYS):
+                chunk_start = start + timedelta(days=offset)
+                chunk_end = start + timedelta(
+                    days=min(offset + CALENDAR_DAYS, ASSIGNMENT_DAYS)
+                )
+                found += await self.client.get_calendar(
+                    student_id, chunk_start, chunk_end
+                )
+            self._failing_sources.discard("assignments")
+        except VklassConnectionError as err:
+            self._log_source_failure("assignments", "assignments", err)
+
+        fetched = 0
+        for event in found:
+            event_id, url = event.get("id"), event.get("url")
+            if (
+                event.get("category") != "assignment"
+                or event.get("cancelled")
+                or event_id is None
+                or not url
+            ):
+                continue
+            if fetched >= ASSIGNMENT_DETAILS_MAX:
+                break
+            fetched += 1
+            try:
+                self._assignment_details[
+                    event_id
+                ] = await self.client.get_event_details(url)
+                self._failing_sources.discard("assignment_details")
+            except VklassConnectionError as err:
+                self._log_source_failure("assignment_details", "assignment page", err)
+        return build_assignments(found, self._assignment_details)
+
+    @callback
+    def _announce_new_assignments(self, children: Mapping[str, ChildData]) -> None:
+        """Fire EVENT_NEW_ASSIGNMENT for each assignment not seen before. The first refresh only records."""
+        current: dict[int, tuple[ChildData, Assignment]] = {
+            a["id"]: (child, a)
+            for child in children.values()
+            for a in child.assignment_items
+            if a["id"] is not None
+        }
+        # Details of assignments no longer listed are not needed again
+        for stale in set(self._assignment_details) - set(current):
+            del self._assignment_details[stale]
+        if self._seen_assignments is not None:
+            for assignment_id in current.keys() - self._seen_assignments:
+                child, assignment = current[assignment_id]
+                self.hass.bus.async_fire(
+                    EVENT_NEW_ASSIGNMENT,
+                    {"child": child.name, "student_id": child.id, **assignment},
+                )
+            self._seen_assignments |= current.keys()
+        else:
+            self._seen_assignments = set(current)
 
     async def _async_fetch_presence(self) -> None:
         """Attendance (welcome page) and care times (care schedule)."""

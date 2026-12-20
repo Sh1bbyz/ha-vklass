@@ -8,7 +8,7 @@ Den läser information från ditt vårdnadshavarkonto och skapar sensorer per ba
 ## Vad den ger
 
 Per barn: omsorgstider och en veckolista för omsorg, närvaro, nästa lektion, lunch, betyg, kursomdömen,
-kommande frånvaro, idrottsdagar och en kalender. För kontot: nyheter, olästa meddelanden och notiser.
+kommande frånvaro, idrottsdagar, kommande uppgifter (läxor och prov, med beskrivning och filer) och en kalender. För kontot: nyheter, olästa meddelanden och notiser.
 Frånvaro kan anmälas för idag med en knapp, som är inaktiverad som standard.
 
 <img src="Screenshot.png" alt="Ett barns enhet i Home Assistant med Vklass-sensorer" width="300">
@@ -111,13 +111,29 @@ data:
 
 Ändringen går direkt till skolan. Kontrollera i Vklass första gången du använder den.
 
+## Uppgifter (läxor och prov)
+
+Sensorn **Kommande uppgifter** räknar varje barns uppgifter de närmaste 14 dagarna. Attributet
+`assignments` listar dem med den närmaste först, med `title`, `start`, `all_day`, `tags` (till exempel
+`["Läxa", "Matematik"]`), `description` (ren text), `assessment` (bedömningstyp), `files`
+(`name`, `url`, `extension`, `size`) och `url` (uppgiften i Vklass). Kalendern visar samma
+beskrivning på uppgifter och kalenderhändelser.
+
+Varje full uppdatering läser kalendern 14 dagar framåt och öppnar varje uppgifts sida för filer och
+bedömningstyp (högst 20 sidor per uppdatering). Filernas innehåll laddas inte ner.
+
+När en uppgift dyker upp som inte fanns tidigare skickas händelsen `vklass_new_assignment` med
+barnets namn (`child`), `student_id` och samma fält som i attributet. Första uppdateringen efter en
+start registrerar bara de uppgifter som finns, så en omstart meddelar dem inte igen.
+
 ## Föreslagna notiser
 
-Tre exempelautomationer finns i `examples/`, färdiga att kopiera in i Home Assistant:
+Fyra exempelautomationer finns i `examples/`, färdiga att kopiera in i Home Assistant:
 
 - `notify_unread_messages.yaml`: olästa meddelanden eller notiser, öppnar Vklass när du trycker på notisen.
 - `notify_new_news.yaml`: en ny nyhet, öppnar nyheten när du trycker på notisen.
 - `notify_idrott_tomorrow.yaml`: kl. 19:00, påminner om vilka barn som har idrott i morgon.
+- `notify_new_assignment.yaml`: en ny uppgift (läxa eller prov), öppnar den i Vklass när du trycker på notisen.
 
 Byt notifieringstjänst i varje fil till din egen. De är exempel och ingen del av integrationen.
 Se även `examples/automation_news_to_calendar.yaml` för AI-förslag på kalenderhändelser.

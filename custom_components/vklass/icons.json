@@ -16,6 +16,9 @@
       "absences_upcoming": {
         "default": "mdi:calendar-remove"
       },
+      "assignments": {
+        "default": "mdi:clipboard-text-clock-outline"
+      },
       "menu": {
         "default": "mdi:silverware-fork-knife"
       },

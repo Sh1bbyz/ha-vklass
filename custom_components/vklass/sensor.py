@@ -61,6 +61,13 @@ CHILD_SENSORS: tuple[VklassChildSensorDescription, ...] = (
         },
     ),
     VklassChildSensorDescription(
+        key="assignments",
+        translation_key="assignments",
+        state_class=SensorStateClass.MEASUREMENT,
+        value_fn=lambda c: len(c.assignments),
+        attrs_fn=lambda c: {"assignments": list(c.assignments)},
+    ),
+    VklassChildSensorDescription(
         key="absences_upcoming",
         translation_key="absences_upcoming",
         state_class=SensorStateClass.MEASUREMENT,
