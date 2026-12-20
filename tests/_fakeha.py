@@ -53,6 +53,20 @@ def _redact(data: dict[str, Any], to_redact: set[str]) -> dict[str, Any]:
     return {k: ("**REDACTED**" if k in to_redact else v) for k, v in data.items()}
 
 
+class MemoryStore:
+    """In-memory stand-in for homeassistant.helpers.storage.Store."""
+
+    def __init__(self, hass: Any, version: int, key: str, **kw: Any) -> None:
+        self.key = key
+        self.data: Any = None
+
+    async def async_load(self) -> Any:
+        return self.data
+
+    async def async_save(self, data: Any) -> None:
+        self.data = data
+
+
 def install() -> None:
     if "homeassistant" in sys.modules:
         return
@@ -88,6 +102,7 @@ def install() -> None:
     )
     _module("homeassistant.helpers")
     _module("homeassistant.helpers.entity_platform", AddEntitiesCallback=_Any)
+    _module("homeassistant.helpers.storage", Store=MemoryStore)
     _module("homeassistant.helpers.device_registry", DeviceInfo=dict)
     _module(
         "homeassistant.helpers.aiohttp_client",

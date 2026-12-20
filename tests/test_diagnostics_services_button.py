@@ -392,6 +392,8 @@ def _light_coordinator(error: Exception | None = None, cookie: bool = False):
     pushed: list[object] = []
     coordinator.async_update_listeners = lambda: pushed.append(coordinator.data)
     coordinator._session_ok = lambda: None
+    coordinator.archived = []
+    coordinator._archive_news = coordinator.archived.append
     return coordinator, pushed
 
 
@@ -401,6 +403,7 @@ async def test_light_refresh_updates_scoreboard_and_news():
     assert coordinator.data.scoreboard == {"messages": 3, "notifications": 1}
     assert coordinator.data.news_summary.count == 1
     assert pushed == [coordinator.data]
+    assert coordinator.archived == [coordinator.data.news]
 
 
 async def test_light_refresh_failure_keeps_old_data():
