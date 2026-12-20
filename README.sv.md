@@ -125,7 +125,7 @@ bedömningstyp (högst 20 sidor per uppdatering). Filernas innehåll laddas inte
 Med nedladdning av bilagor påslagen sparas filerna också i `media/vklass/uppgifter/`, och varje fil
 får `local_url`, en signerad länk som öppnar den från en dashboard utan inloggning i Vklass (den som
 har länken kan öppna filen tills den slutar gälla, efter 3 dagar). Varje uppgift får dessutom
-`attachments` för `ai_task.generate_data`.
+`attachments` för `ai_task.generate_data`. Själva uppgiften sparas som `_uppgift.txt` bredvid filerna och länkas som `info_url`.
 
 När en uppgift dyker upp som inte fanns tidigare skickas händelsen `vklass_new_assignment` med
 barnets namn (`child`), `student_id` och samma fält som i attributet. Första uppdateringen efter en

@@ -4,6 +4,7 @@
 - Each saved file gets `media_content_id` and `local_url`, a link signed by Home Assistant that opens the file without signing in, for dashboards. Links last 3 days and are signed again at every full refresh (and stop working at a restart, when the first refresh signs them again).
 - New view `/api/vklass/uppgifter/<folder>/<file>`: serves only saved assignment files, to a signed-in user or a signed link. Home Assistant's own `/media` view serves only audio, video and images.
 - Each assignment, in the sensor and in `vklass_new_assignment`, gets `attachments`, ready for `ai_task.generate_data`.
+- The assignment itself (title, date, type, assessment, description and file names) is saved as `_uppgift.txt` in the same folder and linked as `info_url`, so nothing needs a Vklass sign-in.
 
 ## 0.4.19 (fork Sh1bbyz/ha-vklass)
 

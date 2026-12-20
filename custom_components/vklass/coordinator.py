@@ -615,7 +615,9 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
                 events = await self.client.get_calendar(child.id)
             child.calendar_events = events
             if child.id is not None:
-                child.assignment_items = await self._async_assignments(child.id, events)
+                child.assignment_items = await self._async_assignments(
+                    child.id, events, child.name
+                )
             child.care_raw = care.get(child.id) if child.id is not None else None
             if absences is None:
                 child.absence_reports = None
@@ -667,7 +669,7 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         )
 
     async def _async_assignments(
-        self, student_id: int, events: list[CalendarItem]
+        self, student_id: int, events: list[CalendarItem], child_name: str = ""
     ) -> list[Assignment]:
         """Assignments in the next ASSIGNMENT_DAYS days, with files and assessment type.
 
@@ -719,7 +721,7 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             return items
         try:
             return await self._assignment_files.async_attach(
-                items, settings.retention_days
+                items, settings.retention_days, child_name or None
             )
         except Exception:  # Saving files must never fail the refresh
             _LOGGER.exception("Could not save assignment attachments")

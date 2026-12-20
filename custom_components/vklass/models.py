@@ -95,6 +95,8 @@ class Assignment(TypedDict):
     url: str | None
     # Saved files, for ai_task. Set when attachment downloads are on.
     attachments: NotRequired[list[AttachmentRef]]
+    # A signed link to the assignment saved as text. Set when attachment downloads are on.
+    info_url: NotRequired[str]
 
 
 class NewsFile(TypedDict):

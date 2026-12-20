@@ -8,6 +8,9 @@ saved with the integration's own session in `media/vklass/uppgifter/<date>_<id>/
 - `local_url`, a link to AssignmentFileView signed by Home Assistant, which opens the file without
   signing in. (Home Assistant's own /media view only serves audio, video and images, not PDFs.)
 
+The assignment itself (title, date, type, description, assessment and file names) is also saved as
+`_uppgift.txt` in the same folder, linked as the assignment's `info_url`, so nothing needs Vklass.
+
 Signed links stop working after LINK_VALIDITY, and at every Home Assistant restart (the signing secret
 is made at start-up). Every full refresh signs them again, so the links in the sensor stay usable.
 Anyone who has a link can open that file until it expires.
@@ -43,6 +46,8 @@ _LOGGER = logging.getLogger(__name__)
 ASSIGNMENT_SUBDIR: Final = "uppgifter"
 # Longer than the time between two full refreshes, so a link never expires while it is shown
 LINK_VALIDITY: Final = timedelta(days=3)
+# The assignment as text. safe_filename strips leading underscores, so no attachment gets this name.
+INFO_FILENAME: Final = "_uppgift.txt"
 
 
 VIEW_URL: Final = "/api/vklass/uppgifter"
@@ -79,11 +84,13 @@ class AssignmentFileView(HomeAssistantView):
         path = media_root(hass)[0] / folder / filename
         if not await hass.async_add_executor_job(path.is_file):
             raise web.HTTPNotFound
+        content_type = mimetypes.guess_type(filename)[0] or "application/octet-stream"
+        if content_type.startswith("text/"):
+            content_type += "; charset=utf-8"
         return web.FileResponse(
             path,
             headers={
-                "Content-Type": mimetypes.guess_type(filename)[0]
-                or "application/octet-stream",
+                "Content-Type": content_type,
                 "Content-Disposition": f'inline; filename="{filename}"',
                 "Cache-Control": "private, no-store",
             },
@@ -95,6 +102,33 @@ def assignment_folder(assignment: Assignment) -> str:
     return f"{assignment['start'][:10]}_{assignment['id']}"
 
 
+def assignment_text(assignment: Assignment, child: str | None = None) -> str:
+    """The assignment as plain text, for _uppgift.txt."""
+    lines = [assignment["title"] or "Uppgift", ""]
+    if child:
+        lines.append(f"Barn: {child}")
+    lines.append(f"Datum: {assignment['start'][:10]}")
+    if assignment["tags"]:
+        lines.append(f"Typ: {', '.join(assignment['tags'])}")
+    if assignment["assessment"]:
+        lines.append(f"Bedömning: {assignment['assessment']}")
+    if assignment["description"]:
+        lines += ["", assignment["description"]]
+    if assignment["files"]:
+        lines += ["", "Bilagor:"] + [f"- {f['name']}" for f in assignment["files"]]
+    return "\n".join(lines) + "\n"
+
+
+def _write_info(folder: pathlib.Path, text: str) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / INFO_FILENAME
+    if not path.is_file() or path.read_text(encoding="utf-8") != text:
+        path.write_text(text, encoding="utf-8")
+    else:
+        # Unchanged: still mark the folder as in use, so the clean-up keeps it while it is listed
+        path.touch()
+
+
 class AssignmentFiles:
     """Saves assignment attachments for one config entry."""
 
@@ -103,16 +137,25 @@ class AssignmentFiles:
         self._client = client
 
     async def async_attach(
-        self, assignments: Sequence[Assignment], retention_days: int
+        self,
+        assignments: Sequence[Assignment],
+        retention_days: int,
+        child: str | None = None,
     ) -> list[Assignment]:
-        """The assignments with their files saved and linked. A file that fails keeps only its Vklass URL."""
+        """The assignments with their text and files saved and linked.
+
+        A file that fails keeps only its Vklass URL and gets no local_url.
+        """
         root, key = media_root(self._hass)
         result: list[Assignment] = []
         for assignment in assignments:
-            if assignment["id"] is None or not assignment["files"]:
+            if assignment["id"] is None:
                 result.append(assignment)
                 continue
             folder_name = assignment_folder(assignment)
+            await self._hass.async_add_executor_job(
+                _write_info, root / folder_name, assignment_text(assignment, child)
+            )
             files: list[AssignmentFile] = []
             used: set[str] = set()
             for index, file in enumerate(assignment["files"]):
@@ -125,6 +168,12 @@ class AssignmentFiles:
             result.append(
                 {
                     **assignment,
+                    "info_url": async_sign_path(
+                        self._hass,
+                        f"{VIEW_URL}/{folder_name}/{INFO_FILENAME}",
+                        LINK_VALIDITY,
+                        use_content_user=True,
+                    ),
                     "files": files,
                     # Ready for ai_task.generate_data's attachments field
                     "attachments": [

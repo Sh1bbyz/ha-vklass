@@ -119,6 +119,19 @@ async def test_files_are_saved_and_open_with_the_signed_link(
     bad = await client.get(file["local_url"].replace("Test.pdf", "..%2Fx.pdf"))
     assert bad.status in (400, 401, 404)
 
+    info = tmp_path / "vklass" / "uppgifter" / folder / "_uppgift.txt"
+    text = info.read_text(encoding="utf-8")
+    assert (
+        "Prov i Testämne" in text
+        and "Barn: Test Child A" in text
+        and "- Test.pdf" in text
+    )
+    assert item["info_url"].startswith(f"/api/vklass/uppgifter/{folder}/_uppgift.txt?")
+    page = await client.get(item["info_url"])
+    assert page.status == 200
+    assert page.headers["Content-Type"] == "text/plain; charset=utf-8"
+    assert "Prov i Testämne" in await page.text()
+
     # A later refresh signs again but does not download a file that is already saved
     await entry.runtime_data.async_refresh()
     await hass.async_block_till_done()
@@ -131,6 +144,7 @@ async def test_nothing_is_saved_when_downloads_are_off(
     entry = await _setup(hass, fake_client, tmp_path, {})
     item = _item(entry)
     assert "attachments" not in item
+    assert "info_url" not in item
     assert "local_url" not in item["files"][0]
     assert fake_client.downloads == []  # type: ignore[attr-defined]
     assert not (tmp_path / "vklass" / "uppgifter").exists()
