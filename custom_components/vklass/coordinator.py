@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import logging
 import time
-from collections.abc import Mapping
+from collections.abc import Mapping, Sequence
 from datetime import date, datetime, timedelta
 from typing import Any
 
@@ -46,6 +46,7 @@ from .const import (
     KEEPALIVE_INTERVAL,
     KEEPALIVE_QUIET_END_HOUR,
     KEEPALIVE_QUIET_START_HOUR,
+    NEWS_DAYS,
     OPTION_CALENDAR_CATEGORIES,
     OPTION_HIDE_MULTIDAY_ALLDAY,
     OPTION_SCHOOL_IDS,
@@ -61,8 +62,10 @@ from .models import (
     CalendarItem,
     CareChild,
     ChildData,
+    NewsItem,
     VklassData,
 )
+from .news_archive import NewsArchive, NewsArchiveSettings, published_within
 from .summaries import (
     care_today,
     is_presence_window,
@@ -128,6 +131,13 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             entry.data,
             on_cookie_update=self._on_cookie_update,
             executor=hass.async_add_executor_job,
+        )
+        # Announces new news articles (event vklass_new_article) and saves their attachments
+        self.news_archive = NewsArchive(
+            hass,
+            entry.entry_id,
+            self.client,
+            NewsArchiveSettings.from_options(entry.options),
         )
         # Options as they were when this coordinator was built. Used to tell option changes from data changes.
         self.applied_options = dict(entry.options)
@@ -386,6 +396,19 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             self._keepalive_unsub()
             self._keepalive_unsub = None
 
+    @staticmethod
+    def _recent_news(news: list[NewsItem]) -> list[NewsItem]:
+        """The articles of the last NEWS_DAYS days, shown by the news sensor."""
+        recent = {id(a) for a in published_within(news, NEWS_DAYS)}
+        return [a for a in news if id(a) in recent]
+
+    @callback
+    def _archive_news(self, news: Sequence[Mapping[str, Any]]) -> None:
+        """Announce new articles in the background, so downloads never hold up a refresh."""
+        self.config_entry.async_create_background_task(
+            self.hass, self.news_archive.async_process(news), "vklass news archive"
+        )
+
     async def _async_scheduled_refresh(self, _now: datetime) -> None:
         await self.async_refresh()
 
@@ -397,7 +420,9 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             return
         try:
             scoreboard = await self.client.get_scoreboard()
-            news = await self.client.get_news()
+            all_news = await self.client.get_news(
+                days=self.news_archive.settings.lookback_days
+            )
         except VklassAuthError:
             self._session_expired()
             return
@@ -406,8 +431,10 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
             return
         self._session_ok()
         self.data.scoreboard = scoreboard
+        news = self._recent_news(all_news)
         self.data.news = news
         self.data.news_summary = summarize_news(news)
+        self._archive_news(all_news)
         _LOGGER.debug(
             "Hourly check done: unread messages, notifications and %d news articles updated",
             len(news),
@@ -607,7 +634,11 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
                 "Vklass refresh took %.0f s. Enable debug logging to see per-step timing.",
                 _elapsed,
             )
-        news = await self.client.get_news()
+        all_news = await self.client.get_news(
+            days=self.news_archive.settings.lookback_days
+        )
+        self._archive_news(all_news)
+        news = self._recent_news(all_news)
         return VklassData(
             children=children,
             news=news,

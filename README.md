@@ -122,6 +122,37 @@ Three example automations are in `examples/`, ready to copy into Home Assistant:
 Change the notify service in each file to your own. They are examples, not part of the integration.
 See also `examples/automation_news_to_calendar.yaml` for AI proposals of calendar events.
 
+## New news as an event (weekly letters with attachments)
+
+Each new news article is announced once as the event `vklass_new_article`. The event has `id`,
+`title`, `url`, `publish_date`, `author`, `children`, `tags`, `text`, `text_truncated`, `backfill`,
+`files`, `files_failed` and `attachments` (ready to pass as `attachments` to `ai_task.generate_data`).
+
+Settings under Configure:
+
+| Setting | Default | Description |
+|---|---|---|
+| News look-back for the new-article event | 3 days | 3–60 days. The news sensor still shows the last 3 days. |
+| Maximum text length in the event | 2000 characters | 0–20000. Events are stored in the database, so keep it short. The full text is in `article.txt` when attachments are downloaded. |
+| Download news attachments | Off | Saves the attachments with the integration's own session in `media/vklass/<article id>/`. |
+| Remove downloaded attachments after | 30 days | 0–365. 0 keeps them. |
+
+**Privacy:** the media folder is visible to every user in Home Assistant's media browser. Only turn on
+downloads if the school's documents may be seen there. Files are only fetched from
+`https://*.vklass.se`, at most 25 MB, and a PDF that is not complete is not saved.
+
+Articles announced on the first run after installing, and articles older than 3 days when first seen
+(for example after the look-back was raised), have `backfill: true`, so automations can skip them.
+
+Actions:
+- `vklass.list_news` returns the articles of the last 1–60 days with id, date, title, children and
+  attachment names. Announces nothing.
+- `vklass.resend_news_article` sends the newest article, or one with `article_id` up to 60 days old,
+  again. For testing automations. Administrators only (automations and scripts may call it).
+
+`examples/automation_news_summary_ai.yaml` summarises new articles, attachments included, with an AI
+Task and sends the summary as a notification.
+
 ## Removing the integration
 
 1. Go to **Settings → Devices & services**, open **Vklass** and choose **Delete** in the menu.
