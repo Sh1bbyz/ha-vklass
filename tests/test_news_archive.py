@@ -182,5 +182,46 @@ async def test_download_refuses_non_vklass_hosts():
     assert session.calls == []
 
 
+async def test_download_reads_the_whole_file_in_chunks():
+    from _fakeaio import FakeResp, FakeSession
+
+    body = b"%PDF-1.4 " + b"x" * 1000 + b" %%EOF"
+    session = FakeSession(
+        lambda m, u, **kw: FakeResp(
+            body=body, headers={"Content-Type": "application/pdf"}, chunk_size=7
+        )
+    )
+    client = api.VklassClient(session, cookie="TEST-COOKIE")
+    data, content_type = await client.download_file("https://files.vklass.se/a.pdf")
+    assert data == body and content_type == "application/pdf"
+
+
+async def test_download_refuses_a_pdf_that_is_not_one():
+    from _fakeaio import FakeResp, FakeSession
+
+    session = FakeSession(
+        lambda m, u, **kw: FakeResp(
+            body=b'{"error": "denied"}', headers={"Content-Type": "application/json"}
+        )
+    )
+    client = api.VklassClient(session, cookie="TEST-COOKIE")
+    try:
+        await client.download_file("https://files.vklass.se/a.pdf")
+    except api.VklassConnectionError:
+        return
+    raise AssertionError("expected a refusal for a .pdf that is not a PDF")
+
+
+async def test_a_broken_earlier_download_is_fetched_again():
+    archive, _hass, client, tmp = _make()
+    folder = tmp / "vklass" / "8"
+    folder.mkdir(parents=True)
+    (folder / "a.pdf").write_bytes(b"%PD")  # cut off by an earlier bug
+    files = [{"name": "a.pdf", "url": "https://files.vklass.se/a.pdf"}]
+    await archive.async_publish(_article(8, "2027-01-10", files))
+    assert client.downloads == ["https://files.vklass.se/a.pdf"]
+    assert (folder / "a.pdf").read_bytes() == b"%PDF-1.4 test"
+
+
 if __name__ == "__main__":
     run_tests(globals())

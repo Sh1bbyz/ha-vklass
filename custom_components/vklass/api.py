@@ -179,6 +179,13 @@ class _Response:
         return json.loads(self.text)
 
 
+def _looks_like_pdf_url(url: str, content_type: str | None) -> bool:
+    """True when the URL or the served type says the file is a PDF."""
+    if content_type and content_type.split(";")[0].strip().lower() == "application/pdf":
+        return True
+    return yarl.URL(url).path.lower().endswith(".pdf")
+
+
 class VklassClient:
     def __init__(
         self,
@@ -605,13 +612,22 @@ class VklassClient:
                         raise VklassConnectionError(
                             f"{_path(url)} returned a web page, not a file"
                         )
-                    data = await resp.content.read(MAX_DOWNLOAD_BYTES + 1)
+                    # content.read(n) returns only what is buffered, so read to the end in chunks
+                    chunks: list[bytes] = []
+                    size = 0
+                    async for chunk in resp.content.iter_chunked(65536):
+                        size += len(chunk)
+                        if size > MAX_DOWNLOAD_BYTES:
+                            raise VklassConnectionError(
+                                f"{_path(url)} is larger than "
+                                f"{MAX_DOWNLOAD_BYTES // 1_000_000} MB"
+                            )
+                        chunks.append(chunk)
             except aiohttp.ClientError as err:
                 raise VklassConnectionError(str(err)) from err
-        if len(data) > MAX_DOWNLOAD_BYTES:
-            raise VklassConnectionError(
-                f"{_path(url)} is larger than {MAX_DOWNLOAD_BYTES // 1_000_000} MB"
-            )
+        data = b"".join(chunks)
+        if _looks_like_pdf_url(url, content_type) and not data.startswith(b"%PDF"):
+            raise VklassConnectionError(f"{_path(url)} is not a valid PDF")
         _LOGGER.debug("Downloaded %s (%d bytes)", _path(url), len(data))
         return data, content_type
 

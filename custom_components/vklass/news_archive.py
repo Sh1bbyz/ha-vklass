@@ -162,7 +162,7 @@ class NewsArchive:
             used.add(filename)
             path = folder / filename
             content_type = mimetypes.guess_type(filename)[0]
-            if not await self._hass.async_add_executor_job(path.exists):
+            if not await self._hass.async_add_executor_job(_usable_file, path):
                 try:
                     content, served_type = await self._client.download_file(file["url"])
                 except (VklassConnectionError, KeyError) as err:
@@ -191,6 +191,16 @@ class NewsArchive:
                 }
             )
         return saved, failed
+
+
+def _usable_file(path: pathlib.Path) -> bool:
+    """An earlier download that can be reused: not empty, and a PDF that starts like one."""
+    if not path.is_file() or path.stat().st_size == 0:
+        return False
+    if path.suffix.lower() != ".pdf":
+        return True
+    with path.open("rb") as file:
+        return file.read(4) == b"%PDF"
 
 
 def _write_text(folder: pathlib.Path, text: str) -> None:

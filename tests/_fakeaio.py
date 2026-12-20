@@ -11,15 +11,38 @@ from types import MappingProxyType, SimpleNamespace, TracebackType
 from typing import Any, Self
 
 
+class _FakeContent:
+    """A fake aiohttp StreamReader that hands out the body in small chunks."""
+
+    def __init__(self, body: bytes, chunk_size: int) -> None:
+        self._body = body
+        self._chunk_size = chunk_size
+
+    async def read(self, n: int = -1) -> bytes:  # like aiohttp: only one chunk per call
+        return self._body[: min(self._chunk_size, n if n >= 0 else len(self._body))]
+
+    async def iter_chunked(self, n: int):
+        for i in range(0, len(self._body), self._chunk_size):
+            yield self._body[i : i + self._chunk_size]
+
+
 class FakeResp:
     """A fake aiohttp.ClientResponse. Usable as `async with session.request(...) as resp:`."""
 
     def __init__(
-        self, status: int = 200, text: str = "", headers: dict[str, Any] | None = None
+        self,
+        status: int = 200,
+        text: str = "",
+        headers: dict[str, Any] | None = None,
+        body: bytes | None = None,
+        chunk_size: int = 4,
     ) -> None:
         self.status = status
         self._text = text
         self.headers = headers or {}
+        self.content = _FakeContent(
+            body if body is not None else text.encode(), chunk_size
+        )
 
     async def text(self) -> str:
         return self._text
@@ -67,6 +90,9 @@ class FakeSession:
         self.cookie_jar = FakeCookieJar()
         self.calls: list[dict[str, Any]] = []
         self._respond = respond
+
+    def get(self, url: str, **kw: Any) -> FakeResp:
+        return self.request("GET", url, **kw)
 
     def request(self, method: str, url: str, **kw: Any) -> FakeResp:
         self.calls.append({"method": method, "url": url, **kw})

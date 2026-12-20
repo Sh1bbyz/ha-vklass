@@ -1,3 +1,9 @@
+## 0.4.9
+
+- Fixed: news attachments were saved cut off, because only the first buffered chunk was read. The whole file is now read in chunks, with the 25 MB limit.
+- A `.pdf` (or a file served as `application/pdf`) that does not start like a PDF is refused instead of saved.
+- An earlier download that is empty or a broken PDF is downloaded again, also by `vklass.resend_news_article`.
+
 ## 0.4.8
 
 - New event `vklass_new_article`, fired once for each new news article, with the full text and the attachments downloaded to `media/vklass/<article id>/` with the integration's own session. Announced ids are stored, so a restart does not announce them again; the first run only records the current articles.
