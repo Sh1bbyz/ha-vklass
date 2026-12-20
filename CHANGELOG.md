@@ -1,4 +1,4 @@
-## Unreleased
+## 0.4.17 (fork Sh1bbyz/ha-vklass)
 
 - New sensor per child: **Upcoming assignments** (homework, tests and other tasks in the next 14 days). The `assignments` attribute lists them soonest first with title, date, tags, plain-text description, assessment type, files (name, URL, extension, size) and a link to the assignment.
 - Files and assessment type are read from each assignment's page (`/Calendar/Assignment/<id>`), where Vklass keeps them in bound attributes (`files.bind`, `innerhtml.bind`). At most 20 pages per full refresh. A failure there never fails the refresh: the assignment is listed without them, and earlier details are kept.
