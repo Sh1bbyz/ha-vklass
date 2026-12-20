@@ -102,6 +102,31 @@ async def test_news_falls_back_to_the_welcome_page_when_the_news_data_is_missing
     assert news[0]["url"].endswith("/Home/News/4444")
 
 
+async def test_news_page_data_with_javascript_escapes_is_read():
+    """Vklass puts the JSON in a single-quoted JS string: backslashes doubled, quotes escaped."""
+    article = {
+        "id": 7,
+        "title": 'Brev med "citat" och skolans',
+        "publishDate": (date.today() + timedelta(days=1)).isoformat(),
+        "introText": "Rad ett\r\nRad två",
+        "text": "Brödtext med <b>fetstil</b> och }', '",
+        "files": [],
+        "children": [{"name": "Barn A"}],
+    }
+    as_json = json.dumps({"newsArticles": [article]}, ensure_ascii=False)
+    as_js = as_json.replace("\\", "\\\\").replace("'", "\\'")
+    page = (
+        "<script>enhanceServerHtml('x', 'common/views/shared/display-templates/news-feed-model/news-feed-model', '"
+        + as_js
+        + "', '', '', null)</script>"
+    )
+    news = await _client({api.NEWS_URL: page}).get_news()
+    [item] = news
+    assert item["title"] == 'Brev med "citat" och skolans'
+    assert item["intro"] == "Rad ett\r\nRad två"
+    assert item["text"] == "Brödtext med fetstil och }', '"
+
+
 async def test_news_attachments_are_kept_as_absolute_links():
     today = date.today()
     article = {

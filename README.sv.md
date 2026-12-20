@@ -122,6 +122,38 @@ Tre exempelautomationer finns i `examples/`, färdiga att kopiera in i Home Assi
 Byt notifieringstjänst i varje fil till din egen. De är exempel och ingen del av integrationen.
 Se även `examples/automation_news_to_calendar.yaml` för AI-förslag på kalenderhändelser.
 
+## Nya nyheter som händelse (veckobrev med bilagor)
+
+Varje ny nyhet skickas en gång som händelsen `vklass_new_article`. Händelsen innehåller `id`, `title`,
+`url`, `publish_date`, `author`, `children`, `tags`, `text` (inledning och brödtext), `text_truncated`, `backfill`, `files`,
+`files_failed` och `attachments` (färdig att skicka som `attachments` till `ai_task.generate_data`).
+
+Inställningar under Konfigurera:
+
+| Inställning | Standard | Beskrivning |
+|---|---|---|
+| Hur långt bakåt nya nyheter skickas som händelse | 3 dagar | 3–60 dagar. Nyhetssensorn visar fortfarande de senaste 3 dagarna. |
+| Högsta textlängd i händelsen | 2000 tecken | 0–20000. Händelser sparas i databasen, så håll den kort. Hela texten finns i `article.txt` när bilagor laddas ner. |
+| Ladda ner bilagor till nyheter | Av | Sparar bilagorna med integrationens egen inloggning i `media/vklass/<datum>_<artikel-id>/` (med texten i `article.txt`). |
+| Ta bort nedladdade bilagor efter | 30 dagar | 0–365. 0 behåller dem. |
+
+**Integritet:** mediamappen syns för alla användare i Home Assistants mediabibliotek. Slå bara på
+nedladdning om det är okej att skolans dokument syns där. Filer hämtas bara från `https://*.vklass.se`,
+högst 25 MB, och en PDF som inte är hel sparas inte.
+
+Nyheter som skickas första gången efter installationen, och nyheter äldre än 3 dagar när de upptäcks
+(till exempel när tiden bakåt har ökats), har `backfill: true`, så att automationer kan hoppa över dem.
+
+Åtgärder:
+- `vklass.list_news` returnerar nyheterna från de senaste 1–60 dagarna med id, datum, titel, barn och
+  bilagornas namn. Skickar ingen händelse.
+- `vklass.resend_news_article` skickar den senaste nyheten, eller en med `article_id` upp till 60 dagar
+  gammal, igen. För att testa automationer. Bara för administratörer (automationer och skript får
+  anropa den).
+
+`examples/automation_news_summary_ai.yaml` sammanfattar nya nyheter, bilagor inräknade, med en AI Task
+och skickar sammanfattningen som notis.
+
 ## Ta bort integrationen
 
 1. Gå till **Inställningar → Enheter och tjänster**, öppna **Vklass** och välj **Ta bort** i menyn.
