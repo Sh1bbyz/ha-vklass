@@ -79,5 +79,13 @@
         "default": "mdi:refresh"
       }
     }
+  },
+  "services": {
+    "resend_news_article": {
+      "service": "mdi:newspaper-variant-outline"
+    },
+    "list_news": {
+      "service": "mdi:newspaper-variant-multiple-outline"
+    }
   }
 }

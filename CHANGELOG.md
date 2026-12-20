@@ -6,6 +6,13 @@
 - New event `vklass_new_assignment` when an assignment appears that was not there before. The first refresh after start-up only records the current assignments. Example: `examples/notify_new_assignment.yaml`.
 - Calendar items from the API client have `id`, `url` and `description` (plain text, line breaks kept). For lessons the description is empty, since their text is the room code, which stays in `code`.
 - The calendar entity shows the assignment's or event's description instead of only its category.
+- Fixed: the news page's data was never read. Vklass puts it as JSON inside a JavaScript string, with the JSON's backslashes doubled (`\\"`, `\\n`), and only `\'` was undone, so reading failed silently and the news fell back to the welcome page, where the article text is always empty and the intro is cut off. Both are now read from the news page.
+- New event `vklass_new_article`, fired once for each new news article, with its whole text (intro and body), its attachments and a `backfill` flag (true on the first run and for articles older than 3 days when first seen). Announced ids are stored, so a restart does not announce them again.
+- New settings under Configure: how many days back new articles are announced (3–60, default 3; the news sensor still shows 3 days), the maximum text length in the event (default 2000 characters, 0–20000), downloading attachments (off by default) and removing downloaded attachments after a number of days (default 30, 0 keeps them).
+- Attachment downloads use the integration's own session and save to `media/vklass/<article id>/` with the full text in `article.txt`. Only `https://*.vklass.se` (also after redirects), at most 25 MB, read to the end and checked against `Content-Length`; a `.pdf` without the `%PDF` header and `%%EOF` marker is refused, and an incomplete earlier copy is downloaded again. The event's `attachments` list is ready for `ai_task.generate_data`.
+- New action `vklass.list_news` (returns data): the articles of the last 1–60 days with id, date, title, children and attachment names. Announces nothing.
+- New action `vklass.resend_news_article` (administrators, automations and scripts): fires the event again for the newest article or one up to 60 days old, for testing automations.
+- New example `examples/automation_news_summary_ai.yaml`: AI summary of new articles and their PDFs, sent as a notification.
 
 ## 0.4.8
 

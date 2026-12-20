@@ -36,7 +36,17 @@
         "description": "Välj vilka kalenderkategorier som ska visas och om heldagshändelser som pågår flera dygn ska döljas. Skol-id hittas automatiskt. Du kan ändra detta senare under Konfigurera.",
         "data": {
           "calendar_categories": "Kalenderkategorier",
-          "hide_multiday_all_day": "Dölj heldagshändelser som pågår flera dygn"
+          "hide_multiday_all_day": "Dölj heldagshändelser som pågår flera dygn",
+          "news_lookback_days": "Hur långt bakåt nya nyheter skickas som händelse",
+          "news_event_text_length": "Högsta textlängd i händelsen",
+          "download_attachments": "Ladda ner bilagor till nyheter",
+          "attachment_retention_days": "Ta bort nedladdade bilagor efter"
+        },
+        "data_description": {
+          "news_lookback_days": "Hur många dagar bakåt nya nyheter skickas med händelsen vklass_new_article (och deras bilagor laddas ner). Nyheter äldre än 3 dagar markeras som backfill. Nyhetssensorn visar fortfarande de senaste 3 dagarna.",
+          "news_event_text_length": "Antal tecken artikeltext i händelsen. Händelser sparas i databasen, så håll den kort. 0 utelämnar texten.",
+          "download_attachments": "Sparar bilagor (till exempel veckobrev som PDF) i mediamappen, media/vklass/<artikel-id>/, som alla användare i Home Assistant kan se i mediabiblioteket. Avstängt som standard.",
+          "attachment_retention_days": "Antal dagar innan en nedladdad artikelmapp tas bort. 0 behåller dem."
         }
       }
     },
@@ -58,7 +68,17 @@
         "description": "Skol-id hittas automatiskt. Om en elev har fler än ett möjligt skol-id väljer du rätt här. Lämna fältet tomt för att behålla det automatiska valet. Elever utan skol-id får inga betyg- eller ämnesdata.",
         "data": {
           "calendar_categories": "Kalenderkategorier",
-          "hide_multiday_all_day": "Dölj heldagshändelser som pågår flera dygn"
+          "hide_multiday_all_day": "Dölj heldagshändelser som pågår flera dygn",
+          "news_lookback_days": "Hur långt bakåt nya nyheter skickas som händelse",
+          "news_event_text_length": "Högsta textlängd i händelsen",
+          "download_attachments": "Ladda ner bilagor till nyheter",
+          "attachment_retention_days": "Ta bort nedladdade bilagor efter"
+        },
+        "data_description": {
+          "news_lookback_days": "Hur många dagar bakåt nya nyheter skickas med händelsen vklass_new_article (och deras bilagor laddas ner). Nyheter äldre än 3 dagar markeras som backfill. Nyhetssensorn visar fortfarande de senaste 3 dagarna.",
+          "news_event_text_length": "Antal tecken artikeltext i händelsen. Händelser sparas i databasen, så håll den kort. 0 utelämnar texten.",
+          "download_attachments": "Sparar bilagor (till exempel veckobrev som PDF) i mediamappen, media/vklass/<artikel-id>/, som alla användare i Home Assistant kan se i mediabiblioteket. Avstängt som standard.",
+          "attachment_retention_days": "Antal dagar innan en nedladdad artikelmapp tas bort. 0 behåller dem."
         }
       }
     }
@@ -180,6 +200,12 @@
     },
     "update_failed": {
       "message": "Det gick inte att uppdatera från Vklass: {error}"
+    },
+    "news_article_not_found": {
+      "message": "Ingen aktuell nyhet med det id:t hittades."
+    },
+    "not_loaded": {
+      "message": "Vklass-integrationen är inte laddad."
     }
   },
   "issues": {
@@ -224,6 +250,26 @@
         "message": {
           "name": "Meddelande till personalen",
           "description": "Syns för personalen i omsorgsschemat."
+        }
+      }
+    },
+    "resend_news_article": {
+      "name": "Skicka nyhet igen",
+      "description": "Skicka händelsen vklass_new_article igen för en aktuell nyhet, med bilagor. För att testa automationer.",
+      "fields": {
+        "article_id": {
+          "name": "Artikel-id",
+          "description": "Artikelns id (numret i slutet av dess adress). Lämna tomt för den senaste nyheten. Nyheter upp till 60 dagar gamla kan skickas igen."
+        }
+      }
+    },
+    "list_news": {
+      "name": "Lista nyheter",
+      "description": "Returnerar nyheterna från de senaste dagarna, nyast först, med id, titel, barn och bilagornas namn. Skickar ingen händelse.",
+      "fields": {
+        "days": {
+          "name": "Dagar",
+          "description": "Hur många dagar bakåt (1–60)."
         }
       }
     }

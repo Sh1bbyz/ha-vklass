@@ -88,6 +88,40 @@ class NewsFile(TypedDict):
     url: str
 
 
+class NewsEventFile(TypedDict):
+    """An attachment in the vklass_new_article event. Path and media id are None if not saved."""
+
+    name: str
+    url: str | None
+    path: str | None
+    content_type: str | None
+    media_content_id: str | None
+
+
+class NewsEventAttachment(TypedDict):
+    media_content_id: str
+    media_content_type: str
+
+
+class NewsArticleEvent(TypedDict):
+    """Data of the vklass_new_article event."""
+
+    entry_id: str
+    id: int | None
+    title: str | None
+    url: str | None
+    publish_date: str | None
+    author: str | None
+    children: list[str]
+    tags: list[str]
+    text: str
+    text_truncated: bool
+    backfill: bool
+    files: list[NewsEventFile]
+    files_failed: list[str]
+    attachments: list[NewsEventAttachment]
+
+
 class NewsItem(TypedDict):
     id: int | None
     url: str | None

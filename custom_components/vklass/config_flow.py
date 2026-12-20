@@ -24,6 +24,9 @@ from homeassistant.config_entries import (
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    NumberSelector,
+    NumberSelectorConfig,
+    NumberSelectorMode,
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
@@ -46,9 +49,20 @@ from .const import (
     DATA_COOKIE,
     DATA_PASSWORD,
     DATA_USERNAME,
+    DEFAULT_ATTACHMENT_RETENTION_DAYS,
+    DEFAULT_NEWS_EVENT_TEXT_LENGTH,
+    DEFAULT_NEWS_LOOKBACK_DAYS,
     DOMAIN,
+    MAX_ATTACHMENT_RETENTION_DAYS,
+    MAX_NEWS_EVENT_TEXT_LENGTH,
+    NEWS_DAYS,
+    NEWS_LOOKBACK_DAYS,
+    OPTION_ATTACHMENT_RETENTION_DAYS,
     OPTION_CALENDAR_CATEGORIES,
+    OPTION_DOWNLOAD_ATTACHMENTS,
     OPTION_HIDE_MULTIDAY_ALLDAY,
+    OPTION_NEWS_EVENT_TEXT_LENGTH,
+    OPTION_NEWS_LOOKBACK_DAYS,
     OPTION_SCHOOL_IDS,
 )
 from .models import RawChild
@@ -181,7 +195,47 @@ def settings_schema(
     schema[vol.Optional(OPTION_HIDE_MULTIDAY_ALLDAY, default=current_hide)] = (
         BooleanSelector()
     )
+    # News articles: event vklass_new_article and attachment downloads
+    schema[
+        vol.Optional(
+            OPTION_NEWS_LOOKBACK_DAYS,
+            default=current.get(OPTION_NEWS_LOOKBACK_DAYS, DEFAULT_NEWS_LOOKBACK_DAYS),
+        )
+    ] = _number(NEWS_DAYS, NEWS_LOOKBACK_DAYS, "d")
+    schema[
+        vol.Optional(
+            OPTION_NEWS_EVENT_TEXT_LENGTH,
+            default=current.get(
+                OPTION_NEWS_EVENT_TEXT_LENGTH, DEFAULT_NEWS_EVENT_TEXT_LENGTH
+            ),
+        )
+    ] = _number(0, MAX_NEWS_EVENT_TEXT_LENGTH, None, step=100)
+    schema[
+        vol.Optional(
+            OPTION_DOWNLOAD_ATTACHMENTS,
+            default=current.get(OPTION_DOWNLOAD_ATTACHMENTS, False),
+        )
+    ] = BooleanSelector()
+    schema[
+        vol.Optional(
+            OPTION_ATTACHMENT_RETENTION_DAYS,
+            default=current.get(
+                OPTION_ATTACHMENT_RETENTION_DAYS, DEFAULT_ATTACHMENT_RETENTION_DAYS
+            ),
+        )
+    ] = _number(0, MAX_ATTACHMENT_RETENTION_DAYS, "d")
     return vol.Schema(schema)
+
+
+def _number(
+    minimum: int, maximum: int, unit: str | None, step: int = 1
+) -> NumberSelector:
+    config = NumberSelectorConfig(
+        min=minimum, max=maximum, step=step, mode=NumberSelectorMode.BOX
+    )
+    if unit is not None:
+        config["unit_of_measurement"] = unit
+    return NumberSelector(config)
 
 
 def settings_from_input(
@@ -200,6 +254,22 @@ def settings_from_input(
         ),
         OPTION_HIDE_MULTIDAY_ALLDAY: bool(
             user_input.get(OPTION_HIDE_MULTIDAY_ALLDAY, False)
+        ),
+        OPTION_NEWS_LOOKBACK_DAYS: int(
+            user_input.get(OPTION_NEWS_LOOKBACK_DAYS, DEFAULT_NEWS_LOOKBACK_DAYS)
+        ),
+        OPTION_NEWS_EVENT_TEXT_LENGTH: int(
+            user_input.get(
+                OPTION_NEWS_EVENT_TEXT_LENGTH, DEFAULT_NEWS_EVENT_TEXT_LENGTH
+            )
+        ),
+        OPTION_DOWNLOAD_ATTACHMENTS: bool(
+            user_input.get(OPTION_DOWNLOAD_ATTACHMENTS, False)
+        ),
+        OPTION_ATTACHMENT_RETENTION_DAYS: int(
+            user_input.get(
+                OPTION_ATTACHMENT_RETENTION_DAYS, DEFAULT_ATTACHMENT_RETENTION_DAYS
+            )
         ),
     }
 
