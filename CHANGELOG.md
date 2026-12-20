@@ -1,4 +1,6 @@
-## Unreleased
+## 0.4.13 (fork Sh1bbyz/ha-vklass)
+
+- Upstream 0.4.8 plus the news feature below (branch `feature/news-attachments`).
 
 - New event `vklass_new_article`, fired once for each new news article, with its text, its attachments and a `backfill` flag (true on the first run and for articles older than 3 days when first seen). Announced ids are stored, so a restart does not announce them again.
 - New settings under Configure: how many days back new articles are announced (3–60, default 3; the news sensor still shows 3 days), the maximum text length in the event (default 2000 characters, 0–20000), downloading attachments (off by default) and removing downloaded attachments after a number of days (default 30, 0 keeps them).
