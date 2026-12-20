@@ -1,3 +1,10 @@
+## 0.4.20 (fork Sh1bbyz/ha-vklass)
+
+- Assignment attachments: when attachment downloads are on, the files of upcoming assignments are saved in `media/vklass/uppgifter/<date>_<id>/` with the integration's own session (Vklass files need a signed-in session), and removed after the same number of days as news attachments.
+- Each saved file gets `media_content_id` and `local_url`, a link signed by Home Assistant that opens the file without signing in, for dashboards. Links last 3 days and are signed again at every full refresh (and stop working at a restart, when the first refresh signs them again).
+- New view `/api/vklass/uppgifter/<folder>/<file>`: serves only saved assignment files, to a signed-in user or a signed link. Home Assistant's own `/media` view serves only audio, video and images.
+- Each assignment, in the sensor and in `vklass_new_assignment`, gets `attachments`, ready for `ai_task.generate_data`.
+
 ## 0.4.19 (fork Sh1bbyz/ha-vklass)
 
 - The temporary 21-day look-back from 0.4.18 is removed: same as 0.4.17.

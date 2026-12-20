@@ -34,6 +34,7 @@ from .api import (
     VklassNotAvailableError,
     client_for_data,
 )
+from .assignment_files import AssignmentFiles
 from .const import (
     ASSIGNMENT_DAYS,
     ASSIGNMENT_DETAILS_MAX,
@@ -175,6 +176,8 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
         self._keepalive_unsub: CALLBACK_TYPE | None = None
         # The day of the last weekend light refresh (it runs once a day on weekends)
         self._weekend_refresh_day: date | None = None
+        # Saves assignment attachments when attachment downloads are on
+        self._assignment_files = AssignmentFiles(hass, self.client)
         # Details from assignment pages by assignment id. Kept when a later fetch fails.
         self._assignment_details: dict[int, EventDetails] = {}
         # Assignment ids seen so far. None until the first full refresh, which only records them.
@@ -710,7 +713,17 @@ class VklassCoordinator(DataUpdateCoordinator[VklassData]):
                 self._failing_sources.discard("assignment_details")
             except VklassConnectionError as err:
                 self._log_source_failure("assignment_details", "assignment page", err)
-        return build_assignments(found, self._assignment_details)
+        items = build_assignments(found, self._assignment_details)
+        settings = self.news_archive.settings
+        if not settings.download:
+            return items
+        try:
+            return await self._assignment_files.async_attach(
+                items, settings.retention_days
+            )
+        except Exception:  # Saving files must never fail the refresh
+            _LOGGER.exception("Could not save assignment attachments")
+            return items
 
     @callback
     def _announce_new_assignments(self, children: Mapping[str, ChildData]) -> None:

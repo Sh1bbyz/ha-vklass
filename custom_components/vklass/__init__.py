@@ -12,6 +12,7 @@ from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.loader import async_get_integration
 
+from .assignment_files import AssignmentFileView
 from .const import DOMAIN
 from .coordinator import VklassConfigEntry, VklassCoordinator
 from .services import async_register_services
@@ -36,8 +37,9 @@ __all__ = ["VklassConfigEntry"]
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Register the services once, so they exist even before an entry is loaded."""
+    """Register the services and the assignment file view once, so they exist even before an entry is loaded."""
     async_register_services(hass)
+    hass.http.register_view(AssignmentFileView())
     return True
 
 

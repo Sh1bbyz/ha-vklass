@@ -59,6 +59,18 @@ class AssignmentFile(TypedDict):
     url: str
     extension: str | None
     size: int | None
+    # Set when attachment downloads are on and the file was saved
+    content_type: NotRequired[str | None]
+    media_content_id: NotRequired[str | None]
+    # A signed link to the saved file, which opens without signing in (it expires)
+    local_url: NotRequired[str | None]
+
+
+class AttachmentRef(TypedDict):
+    """A saved file, in the shape ai_task.generate_data's attachments field takes."""
+
+    media_content_id: str
+    media_content_type: str
 
 
 class EventDetails(TypedDict):
@@ -81,6 +93,8 @@ class Assignment(TypedDict):
     assessment: str | None
     files: list[AssignmentFile]
     url: str | None
+    # Saved files, for ai_task. Set when attachment downloads are on.
+    attachments: NotRequired[list[AttachmentRef]]
 
 
 class NewsFile(TypedDict):
