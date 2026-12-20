@@ -177,6 +177,12 @@
     },
     "update_failed": {
       "message": "Det gick inte att uppdatera från Vklass: {error}"
+    },
+    "news_article_not_found": {
+      "message": "Ingen aktuell nyhet med det id:t hittades."
+    },
+    "not_loaded": {
+      "message": "Vklass-integrationen är inte laddad."
     }
   },
   "issues": {
@@ -221,6 +227,26 @@
         "message": {
           "name": "Meddelande till personalen",
           "description": "Syns för personalen i omsorgsschemat."
+        }
+      }
+    },
+    "resend_news_article": {
+      "name": "Skicka nyhet igen",
+      "description": "Skicka händelsen vklass_new_article igen för en aktuell nyhet, med bilagor. För att testa automationer.",
+      "fields": {
+        "article_id": {
+          "name": "Artikel-id",
+          "description": "Artikelns id (numret i slutet av dess adress). Lämna tomt för den senaste nyheten. Nyheter upp till 60 dagar gamla kan skickas igen."
+        }
+      }
+    },
+    "list_news": {
+      "name": "Lista nyheter",
+      "description": "Returnerar nyheterna från de senaste dagarna, nyast först, med id, titel, barn och bilagornas namn. Skickar ingen händelse.",
+      "fields": {
+        "days": {
+          "name": "Dagar",
+          "description": "Hur många dagar bakåt (1–60)."
         }
       }
     }

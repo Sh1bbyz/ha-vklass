@@ -122,6 +122,21 @@ Tre exempelautomationer finns i `examples/`, färdiga att kopiera in i Home Assi
 Byt notifieringstjänst i varje fil till din egen. De är exempel och ingen del av integrationen.
 Se även `examples/automation_news_to_calendar.yaml` för AI-förslag på kalenderhändelser.
 
+## Nya nyheter som händelse (veckobrev med bilagor)
+
+Varje ny nyhet skickas en gång som händelsen `vklass_new_article`. Bilagorna (till exempel veckobrev
+som PDF) laddas ner med integrationens egen inloggning till mediamappen, `media/vklass/<artikel-id>/`,
+tillsammans med hela texten i `article.txt`. Händelsen innehåller `id`, `title`, `url`,
+`publish_date`, `author`, `children`, `tags`, `text` (högst 8000 tecken, `text_truncated` säger om den
+kortats), `files` (namn, sökväg, `media_content_id`, `content_type`), `files_failed` och `attachments`
+(färdig att skicka som `attachments` till `ai_task.generate_data`).
+
+Första gången efter installationen sparas bara de nyheter som redan finns, utan händelser. Använd
+åtgärden `vklass.resend_news_article` för att skicka den senaste nyheten (eller en med `article_id`,
+upp till 60 dagar gammal) igen när du testar en automation. `vklass.list_news` listar nyheterna från de
+senaste dagarna med id och bilagor. `examples/automation_news_summary_ai.yaml` sammanfattar nya
+nyheter, bilagor inräknade, med en AI Task och skickar sammanfattningen som notis.
+
 ## Ta bort integrationen
 
 1. Gå till **Inställningar → Enheter och tjänster**, öppna **Vklass** och välj **Ta bort** i menyn.

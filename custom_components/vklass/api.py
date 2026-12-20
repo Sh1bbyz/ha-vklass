@@ -42,6 +42,7 @@ from .const import (
     LOGIN_MIN_GAP,
     LOGIN_PAGE,
     LOGIN_SIGNIN,
+    MAX_DOWNLOAD_BYTES,
     NEWS_DAYS,
     NEWS_URL,
     REQUEST_TIMEOUT,
@@ -136,6 +137,21 @@ class VklassNotAvailableError(VklassConnectionError):
 
 class VklassNoChildrenError(VklassConnectionError):
     """The welcome page was read, but no children were found on it. The page may have changed."""
+
+
+def is_complete_pdf(head: bytes, tail: bytes) -> bool:
+    """True when a file starts like a PDF and has the end-of-file marker near its end.
+
+    A download that was cut off still starts with %PDF, so the end is checked too.
+    """
+    return head.startswith(b"%PDF") and b"%%EOF" in tail
+
+
+def _looks_like_pdf_url(url: str, content_type: str | None) -> bool:
+    """True when the URL or the served type says the file is a PDF."""
+    if content_type and content_type.split(";")[0].strip().lower() == "application/pdf":
+        return True
+    return yarl.URL(url).path.lower().endswith(".pdf")
 
 
 class VklassClient:
@@ -515,8 +531,8 @@ class VklassClient:
 
     # end of _parse_children - the VklassConnectionError catch is in get_children
 
-    async def get_news(self) -> list[NewsItem]:
-        """Return news articles published within the last NEWS_DAYS days.
+    async def get_news(self, days: int = NEWS_DAYS) -> list[NewsItem]:
+        """Return news articles published within the last `days` days (default NEWS_DAYS).
 
         The news page carries the articles as data. If that data is missing, the welcome page carries
         the same articles, one per block, and they are used instead.
@@ -534,7 +550,7 @@ class VklassClient:
                 )
                 return []
 
-        cutoff = (datetime.now() - timedelta(days=NEWS_DAYS)).date()
+        cutoff = (datetime.now() - timedelta(days=days)).date()
         news: list[NewsItem] = []
         for article in articles:
             try:
@@ -544,8 +560,64 @@ class VklassClient:
             if published <= cutoff:
                 continue
             news.append(_news_entry(article))
-        _LOGGER.debug("News: %d articles in the last %d days", len(news), NEWS_DAYS)
+        _LOGGER.debug("News: %d articles in the last %d days", len(news), days)
         return news
+
+    async def download_file(self, url: str) -> tuple[bytes, str | None]:
+        """Download a news attachment with the signed-in session. Returns (content, content type).
+
+        Only https URLs on vklass.se hosts are fetched, so the session cookie is never sent elsewhere.
+        A page instead of a file (a sign-in page after a lost session) is refused rather than saved.
+        """
+        parsed = yarl.URL(url)
+        host = (parsed.host or "").lower()
+        if parsed.scheme != "https" or not (
+            host == "vklass.se" or host.endswith(".vklass.se")
+        ):
+            raise VklassConnectionError(f"Not a Vklass file URL: {host or url}")
+        headers = {"User-Agent": USER_AGENT}
+        async with self._lock:
+            try:
+                async with self._session.get(
+                    url, timeout=self._timeout, headers=headers, allow_redirects=True
+                ) as resp:
+                    if resp.status != 200:
+                        raise VklassConnectionError(
+                            f"{_path(url)} returned HTTP {resp.status}"
+                        )
+                    content_type = resp.headers.get("Content-Type")
+                    expected = resp.headers.get("Content-Length")
+                    if (
+                        content_type
+                        and content_type.split(";")[0].strip() == "text/html"
+                    ):
+                        raise VklassConnectionError(
+                            f"{_path(url)} returned a web page, not a file"
+                        )
+                    # content.read(n) returns only what is buffered, so read to the end in chunks
+                    chunks: list[bytes] = []
+                    size = 0
+                    async for chunk in resp.content.iter_chunked(65536):
+                        size += len(chunk)
+                        if size > MAX_DOWNLOAD_BYTES:
+                            raise VklassConnectionError(
+                                f"{_path(url)} is larger than "
+                                f"{MAX_DOWNLOAD_BYTES // 1_000_000} MB"
+                            )
+                        chunks.append(chunk)
+            except aiohttp.ClientError as err:
+                raise VklassConnectionError(str(err)) from err
+        data = b"".join(chunks)
+        if expected and expected.isdigit() and int(expected) != len(data):
+            raise VklassConnectionError(
+                f"{_path(url)}: got {len(data)} of {expected} bytes"
+            )
+        if _looks_like_pdf_url(url, content_type) and not is_complete_pdf(
+            data[:8], data[-2048:]
+        ):
+            raise VklassConnectionError(f"{_path(url)} is not a complete PDF")
+        _LOGGER.debug("Downloaded %s (%d bytes)", _path(url), len(data))
+        return data, content_type
 
     async def get_calendar(
         self,

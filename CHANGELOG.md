@@ -1,3 +1,10 @@
+## Unreleased
+
+- New event `vklass_new_article`, fired once for each new news article, with the full text and the attachments downloaded to `media/vklass/<article id>/` with the integration's own session (https on vklass.se hosts only, at most 25 MB, read to the end and checked against `Content-Length`; a `.pdf` without the `%PDF` header and `%%EOF` marker is refused). It also carries `attachments`, ready for `ai_task.generate_data`. Announced ids are stored, so a restart does not announce them again; the first run only records the current articles. An earlier download that is empty or an incomplete PDF is downloaded again.
+- New action `vklass.resend_news_article`: fires the event again for the newest current article, or for a given article up to 60 days old, for testing automations.
+- New action `vklass.list_news` (returns data): the articles of the last 1–60 days with id, date, title, children and attachment names. Announces nothing.
+- New example `examples/automation_news_summary_ai.yaml`: AI summary of new articles and their PDFs, sent as a notification.
+
 ## 0.4.8
 
 - Fix: accounts where no child has care no longer fail setup with "The Vklass session cookie has expired". Vklass answers HTTP 403 on the care schedule for them. That answer now means "no care" and not an expired session: no re-authentication with a cookie, and no new sign-in with a password. The care entities stay empty, no Repairs issue is raised, and presence refreshes read only the welcome page. The care schedule is checked again at each full refresh. A redirect to the sign-in page still counts as an expired session.
