@@ -1293,13 +1293,36 @@ def _log_page_structure(article_id: int, page: str) -> None:
                     len(list(element.parents)),
                 )
             )
-    rows.sort(reverse=True)
+    rows.sort(key=lambda row: row[0], reverse=True)
     _LOGGER.debug(
         "News diagnostics: article page %s, %d characters, data blocks %s",
         article_id,
         len(page),
         sorted(set(re.findall(r"([A-Za-z_]+\.bind)", page)))[:20],
     )
+    for block in ("article.bind", "news.bind", "model.bind"):
+        for item in pages.bound_json(page, block, "id")[:3]:
+            if isinstance(item, dict):
+                _LOGGER.debug(
+                    "News diagnostics: page %s %s fields %s",
+                    article_id,
+                    block,
+                    {
+                        k: (
+                            len(v)
+                            if isinstance(v, (str, list, dict))
+                            else type(v).__name__
+                        )
+                        for k, v in sorted(item.items())
+                    },
+                )
+    for match in re.finditer(r'"text"\s*:\s*"', page):
+        _LOGGER.debug(
+            'News diagnostics: page %s has a "text" key at %d',
+            article_id,
+            match.start(),
+        )
+        break
     for own, name, element_id, classes, depth in rows[:25]:
         _LOGGER.debug(
             "News diagnostics: page %s <%s id=%s class=%s depth=%d> text %d",

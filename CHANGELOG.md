@@ -1,4 +1,4 @@
-## 0.4.14 (fork Sh1bbyz/ha-vklass)
+## 0.4.15 (fork Sh1bbyz/ha-vklass)
 
 - Upstream 0.4.8 plus the news feature below (branch `feature/news-attachments`). Article folders are named `<date>_<id>`. Temporary news diagnostics in the debug log (fork only).
 
