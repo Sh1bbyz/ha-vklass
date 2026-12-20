@@ -76,6 +76,11 @@ def install() -> None:
     _module("homeassistant.components")
     _module("homeassistant.components.diagnostics", async_redact_data=_redact)
     _module("homeassistant.components.button", ButtonEntity=_Any)
+    _module("homeassistant.components.http", HomeAssistantView=_Any, KEY_HASS="hass")
+    _module(
+        "homeassistant.components.http.auth",
+        async_sign_path=lambda hass, path, expiration, **kw: f"{path}?authSig=test",
+    )
     _module(
         "homeassistant.const",
         EntityCategory=types.SimpleNamespace(CONFIG="config", DIAGNOSTIC="diagnostic"),

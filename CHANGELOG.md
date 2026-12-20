@@ -1,5 +1,11 @@
 ## Unreleased
 
+- Assignment attachments: when attachment downloads are on, the files of upcoming assignments are saved in `media/vklass/uppgifter/<date>_<id>/` with the integration's own session (Vklass files need a signed-in session), and removed after the same number of days as news attachments.
+- Each saved file gets `media_content_id` and `local_url`, a link signed by Home Assistant that opens the file without signing in, for dashboards. Links last 3 days and are signed again at every full refresh (and stop working at a restart, when the first refresh signs them again).
+- New view `/api/vklass/uppgifter/<folder>/<file>`: serves only saved assignment files, to a signed-in user or a signed link. Home Assistant's own `/media` view serves only audio, video and images.
+- Each assignment, in the sensor and in `vklass_new_assignment`, gets `attachments`, ready for `ai_task.generate_data`.
+- The assignment itself (title, date, type, assessment, description and file names) is saved as `_uppgift.txt` in the same folder and linked as `info_url`, so nothing needs a Vklass sign-in.
+
 - New sensor per child: **Upcoming assignments** (homework, tests and other tasks in the next 14 days). The `assignments` attribute lists them soonest first with title, date, tags, plain-text description, assessment type, files (name, URL, extension, size) and a link to the assignment.
 - Files and assessment type are read from each assignment's page (`/Calendar/Assignment/<id>`), where Vklass keeps them in bound attributes (`files.bind`, `innerhtml.bind`). At most 20 pages per full refresh. A failure there never fails the refresh: the assignment is listed without them, and earlier details are kept.
 - The calendar window beyond the first 7 days is fetched 7 days at a time, since Vklass answers at most about four weeks per request.

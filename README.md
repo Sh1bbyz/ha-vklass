@@ -122,6 +122,11 @@ description on assignments and calendar events.
 Each full refresh reads the calendar for 14 days and opens each assignment's page for its files and
 assessment type (at most 20 pages per refresh). File contents are not downloaded.
 
+With attachment downloads turned on, the files are also saved in `media/vklass/uppgifter/` and each
+file gets `local_url`, a signed link that opens it in a dashboard without signing in to Vklass (anyone
+with the link can open the file until it expires, after 3 days), and each assignment gets `attachments`
+for `ai_task.generate_data`. The assignment itself is saved as `_uppgift.txt` next to its files and linked as `info_url`.
+
 When an assignment appears that was not there before, the event `vklass_new_assignment` is fired
 with the child's name (`child`), `student_id` and the same fields as in the attribute. The first refresh
 after a start only records the current assignments, so a restart does not announce them again.
