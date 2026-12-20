@@ -1,4 +1,6 @@
-## Unreleased
+## 0.4.11 (fork Sh1bbyz/ha-vklass)
+
+- Upstream 0.4.8 plus the news attachments feature below (branch `feature/news-attachments`). 0.4.11: a cut-off PDF (from 0.4.8–0.4.10 of this fork) is detected by its missing `%%EOF` and downloaded again.
 
 - New event `vklass_new_article`, fired once for each new news article, with the full text and the attachments downloaded to `media/vklass/<article id>/` with the integration's own session (https on vklass.se hosts only, at most 25 MB, read to the end and checked against `Content-Length`; a `.pdf` without the `%PDF` header and `%%EOF` marker is refused). It also carries `attachments`, ready for `ai_task.generate_data`. Announced ids are stored, so a restart does not announce them again; the first run only records the current articles. An earlier download that is empty or an incomplete PDF is downloaded again.
 - New action `vklass.resend_news_article`: fires the event again for the newest (or a given) current article, for testing automations.
