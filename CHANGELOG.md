@@ -1,3 +1,12 @@
+## Unreleased
+
+- New event `vklass_new_article`, fired once for each new news article, with its text, its attachments and a `backfill` flag (true on the first run and for articles older than 3 days when first seen). Announced ids are stored, so a restart does not announce them again.
+- New settings under Configure: how many days back new articles are announced (3–60, default 3; the news sensor still shows 3 days), the maximum text length in the event (default 2000 characters, 0–20000), downloading attachments (off by default) and removing downloaded attachments after a number of days (default 30, 0 keeps them).
+- Attachment downloads use the integration's own session and save to `media/vklass/<article id>/` with the full text in `article.txt`. Only `https://*.vklass.se` (also after redirects), at most 25 MB, read to the end and checked against `Content-Length`; a `.pdf` without the `%PDF` header and `%%EOF` marker is refused, and an incomplete earlier copy is downloaded again. The event's `attachments` list is ready for `ai_task.generate_data`.
+- New action `vklass.list_news` (returns data): the articles of the last 1–60 days with id, date, title, children and attachment names. Announces nothing.
+- New action `vklass.resend_news_article` (administrators, automations and scripts): fires the event again for the newest article or one up to 60 days old, for testing automations.
+- New example `examples/automation_news_summary_ai.yaml`: AI summary of new articles and their PDFs, sent as a notification.
+
 ## 0.4.8
 
 - Fix: accounts where no child has care no longer fail setup with "The Vklass session cookie has expired". Vklass answers HTTP 403 on the care schedule for them. That answer now means "no care" and not an expired session: no re-authentication with a cookie, and no new sign-in with a password. The care entities stay empty, no Repairs issue is raised, and presence refreshes read only the welcome page. The care schedule is checked again at each full refresh. A redirect to the sign-in page still counts as an expired session.
