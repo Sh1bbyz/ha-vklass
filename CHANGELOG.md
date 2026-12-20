@@ -1,3 +1,11 @@
+## 0.4.19 (fork Sh1bbyz/ha-vklass)
+
+- The temporary 21-day look-back from 0.4.18 is removed: same as 0.4.17.
+
+## 0.4.18 (fork Sh1bbyz/ha-vklass, temporary)
+
+- Live test only: assignments were also fetched and shown 21 days back.
+
 ## 0.4.17 (fork Sh1bbyz/ha-vklass)
 
 - New sensor per child: **Upcoming assignments** (homework, tests and other tasks in the next 14 days). The `assignments` attribute lists them soonest first with title, date, tags, plain-text description, assessment type, files (name, URL, extension, size) and a link to the assignment.
