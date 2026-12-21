@@ -108,3 +108,15 @@ def test_client_parses_in_the_given_executor() -> None:
 
     asyncio.run(run())
     assert calls == ["request_token"]
+
+
+def test_html_text_keeps_paragraphs_and_lists() -> None:
+    fragment = (
+        "<p>Hej</p><p>Mötet&nbsp;är <b>imorgon</b>.<br>Ta med:</p>"
+        "<ul><li>Penna</li><li>Bok</li></ul>\r\n<p></p><p></p><p>Mvh</p>"
+    )
+    assert pages.html_text(fragment) == (
+        "Hej\nMötet är imorgon.\nTa med:\n- Penna\n- Bok\n\nMvh"
+    )
+    assert pages.html_text(None) == ""
+    assert pages.html_text("Plain\r\ntext") == "Plain\ntext"

@@ -548,7 +548,7 @@ class VklassClient:
         the same articles, one per block, and they are used instead.
         """
         page = await (await self._request("GET", NEWS_URL)).text()
-        articles = _articles_from_news_page(page)
+        articles = await self._in_executor(_articles_from_news_page, page)
         if articles is None:
             articles = await self._in_executor(
                 _articles_from_welcome,
@@ -561,17 +561,8 @@ class VklassClient:
                 return []
 
         cutoff = (datetime.now() - timedelta(days=days)).date()
-        news: list[NewsItem] = []
-        for article in articles:
-            try:
-                published = datetime.strptime(article["publishDate"], "%Y-%m-%d").date()
-            except (KeyError, TypeError, ValueError):
-                continue
-            if published <= cutoff:
-                continue
-            news.append(_news_entry(article))
+        news = await self._in_executor(_recent_news, articles, cutoff)
         _LOGGER.debug("News: %d articles in the last %d days", len(news), days)
-        return news
 
     async def download_file(self, url: str) -> tuple[bytes, str | None]:
         """Download a news attachment with the signed-in session. Returns (content, content type).
@@ -702,7 +693,7 @@ class VklassClient:
     async def get_care_schedule(self) -> dict[int, CareChild]:
         """Return care schedule and holidays per student id."""
         page = await (await self._request("GET", CARE_URL, optional=True)).text()
-        children = parse_care_schedule(page)
+        children = await self._in_executor(parse_care_schedule, page)
         _LOGGER.debug("Care schedule: %d children with schedule data", len(children))
         return children
 
@@ -801,7 +792,7 @@ class VklassClient:
                 "GET", f"{BASE_URL}/StudyOverview/Courses/{student_id}", params=params
             )
         ).text()
-        parsed = parse_courses(page)
+        parsed = await self._in_executor(parse_courses, page)
         _LOGGER.debug("Courses: %d subjects", len(parsed["courses"]))
         return parsed
 
@@ -1143,7 +1134,7 @@ def parse_courses(page: str) -> Courses:
     if match is None:
         raise VklassConnectionError("Courses data not found")
     try:
-        model = json.loads(match.group(1).replace("\\'", "'"))
+        model = _decode_embedded_json(match.group(1))
     except ValueError as err:
         raise VklassConnectionError("Could not decode courses data") from err
 
@@ -1256,9 +1247,14 @@ def _articles_from_news_page(page: str) -> list[dict[str, Any]] | None:
     # The string literal doubles the JSON's backslashes (\\" and \\n) and escapes quotes (\'):
     # undo that, leave other escapes (\u00e5) to JSON
     try:
-        data = json.loads(JS_ESCAPE_RE.sub(r"\1", match.group(1)))
-    except ValueError:
-        _LOGGER.debug("The news page's data could not be read as JSON")
+        # A JavaScript string: the JSON's quotes and backslashes are escaped once more
+        data = _decode_embedded_json(match.group(1))
+    except ValueError as err:
+        _LOGGER.debug(
+            "News page data could not be decoded (%s), using the welcome page", err
+        )
+        return None
+    if not isinstance(data, dict):
         return None
     articles = data.get("newsArticles")
     return articles if isinstance(articles, list) else None
@@ -1272,6 +1268,19 @@ def _articles_from_welcome(page: str) -> list[dict[str, Any]] | None:
         if isinstance(article, dict)
     ]
     return found or None
+
+
+def _recent_news(articles: list[dict[str, Any]], cutoff: date) -> list[NewsItem]:
+    """Articles published after cutoff. Runs in an executor: the body text is parsed as HTML."""
+    news: list[NewsItem] = []
+    for article in articles:
+        try:
+            published = datetime.strptime(article["publishDate"], "%Y-%m-%d").date()
+        except (KeyError, TypeError, ValueError):
+            continue
+        if published > cutoff:
+            news.append(_news_entry(article))
+    return news
 
 
 def _news_entry(article: dict[str, Any]) -> NewsItem:
@@ -1292,9 +1301,7 @@ def _news_entry(article: dict[str, Any]) -> NewsItem:
         "publish_date": article.get("publishDate"),
         "author": article.get("authorName"),
         "intro": article.get("introText"),
-        "text": html.unescape(TAG_RE.sub("", article.get("text") or ""))
-        .replace("\r\n", "\n")
-        .strip(),
+        "text": pages.html_text(article.get("text")),
         "tags": article.get("tags"),
         "files": files[:5],
         "children": [c.get("name") for c in article.get("children") or []],

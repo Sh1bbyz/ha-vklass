@@ -78,6 +78,49 @@ def _card_food(card: Tag) -> dict[str, list[str]]:
     return menu
 
 
+# Elements that start a new line when HTML is turned into text
+_BLOCK_TAGS: Final = (
+    "p",
+    "div",
+    "li",
+    "ul",
+    "ol",
+    "tr",
+    "table",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "blockquote",
+    "pre",
+)
+
+
+def html_text(fragment: str | None) -> str:
+    """Plain text from an HTML fragment, such as a news article's body.
+
+    Paragraphs and other blocks become lines, <br> a line break, and list items start with "- ".
+    Runs of blank lines are kept to one.
+    """
+    if not fragment:
+        return ""
+    document = soup(fragment)
+    for br in document.find_all("br"):
+        br.replace_with("\n")
+    for item in document.find_all("li"):
+        item.insert(0, "- ")
+    for block in document.find_all(_BLOCK_TAGS):
+        block.insert_after("\n")
+    lines = [
+        " ".join(line.replace("\xa0", " ").split())
+        for line in document.get_text().replace("\r\n", "\n").split("\n")
+    ]
+    text = "\n".join(lines).strip()
+    return re.sub(r"\n{3,}", "\n\n", text)
+
+
 def welcome_cards(page: str) -> list[WelcomeCard]:
     """The child cards on the welcome page, in page order."""
     cards: list[WelcomeCard] = []
