@@ -416,3 +416,26 @@ async def test_news_window_uses_publish_date():
 
 if __name__ == "__main__":
     run_tests(globals())
+
+
+def test_courses_with_js_escaped_json_are_read():
+    """Escaped like the news page: quotes as \\" inside the JavaScript string."""
+    model = {
+        "items": [
+            {
+                "subjectName": "Subject A",
+                "courseActive": True,
+                "judgement": 'Very "good"\r\nwork',
+                "date": "2026-06-09",
+                "isPublished": True,
+                "attendancePresentTimePercent": "100 %",
+                "criterias": {},
+            }
+        ],
+        "schoolId": SCHOOL,
+    }
+    js = json.dumps(model).replace("\\", "\\\\").replace('"', '\\"')
+    page = f"<script>enhanceServerHtml('studyoverview-courses', '', '{js}', '', '', null)</script>"
+    parsed = api.parse_courses(page)
+    assert parsed["school_id"] == SCHOOL
+    assert parsed["courses"][0]["judgement"].startswith('Very "good"')
