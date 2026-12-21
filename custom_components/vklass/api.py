@@ -563,6 +563,7 @@ class VklassClient:
         cutoff = (datetime.now() - timedelta(days=days)).date()
         news = await self._in_executor(_recent_news, articles, cutoff)
         _LOGGER.debug("News: %d articles in the last %d days", len(news), days)
+        return news
 
     async def download_file(self, url: str) -> tuple[bytes, str | None]:
         """Download a news attachment with the signed-in session. Returns (content, content type).
